@@ -114,7 +114,7 @@ db/, logs/, .env   — данные, логи и настройки запуск
   `vformatter/core/database.py`
   (Registry/TableRegistry, thread-local соединения, WAL).
 - Коммиты: conventional commits (`feat(core): ...`, `bugfix(concat): ...`, `chore(...)`),
-  как в истории. Ветка на задачу — см. skill branch-workflow; master не коммитить напрямую.
+  как в истории. Ветка на задачу — см. skill branch-workflow; main не коммитить напрямую.
 
 ## Особенности, о которых легко забыть
 
@@ -136,8 +136,10 @@ db/, logs/, .env   — данные, логи и настройки запуск
 - Статус склейки в GUI — `concat_status(result)` по `ProcessResult.state` и коду выхода:
   стоп завершает ffmpeg (не `q`) и даёт KILLED/CANCELED → ⏹️, недописанный файл удаляется.
   Известные ловушки — раздел «Подводные камни» в [PROJECT_MAP.md](PROJECT_MAP.md).
-- Репозиторий на GitHub пока закрытый (владелец его откроет): HTTPS-`git fetch`/`push` без
-  входа падают, SSH-ключ работает (`git fetch git@github.com:Foster-pkg/v-formatter.git '+refs/heads/*:refs/remotes/origin/*'`,
-  `git -c remote.origin.url=git@github.com:Foster-pkg/v-formatter.git -c remote.origin.pushurl=git@github.com:Foster-pkg/v-formatter.git push ...`).
-  Нужны оба адреса: хук LFS `pre-push` делает `ls-remote origin` и без SSH-адреса в `url`
-  ждёт входа в GitHub по HTTPS.
+- Репозиторий — `Foster-pkg/v-formatter` (публичный, с 2026-12-21), ветка `main`, объекты git —
+  SHA-1 (репозиторий в формате SHA-256 не открывает Fork, им пользуется владелец). История до
+  переезда сюда не перенесена: хэши коммитов в PROJECT_MAP и ROADMAP — из прежнего
+  репозитория. Читать можно по HTTPS без входа; `push` по HTTPS ждёт входа в Git Credential
+  Manager, поэтому пушить по SSH. Если `origin` — HTTPS-адрес, задать оба адреса:
+  `git -c remote.origin.url=git@github.com:Foster-pkg/v-formatter.git -c remote.origin.pushurl=git@github.com:Foster-pkg/v-formatter.git push ...`
+  (хук LFS `pre-push` делает `ls-remote origin` и без SSH-адреса в `url` ждёт входа по HTTPS).

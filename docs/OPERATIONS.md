@@ -146,51 +146,50 @@ uv run python -m vformatter
 
 ## Релиз
 
-Релиз — это тег `vX.Y.Z` на master: собирает и публикует его CI
+Релиз — это тег `vX.Y.Z` на main: собирает и публикует его CI
 (`.github/workflows/ci.yml`). Номер версии нигде в коде не записан, его даёт только тег:
 wheel и sdist получают его через hatch-vcs, ZIP — из того же wheel: сборка ставит его в
 `src\`, и приложение читает версию из `src\v_formatter-<версия>.dist-info`.
 
 ### Выпуск
 
-1. Всё, что войдёт в релиз, слито в master, последний прогон CI на master зелёный. В том
+1. Всё, что войдёт в релиз, слито в main, последний прогон CI на main зелёный. В том
    числе текст релиза для пользователей — `docs/releases/<тег>.md`, по-английски:
-   установка, обновление, что нового, ограничения, файлы (образец — `v1.3.0.md`).
-2. Поставить тег на master и запушить его:
+   установка, обновление, что нового, ограничения, файлы (образец — `v1.0.0.md`).
+2. Поставить тег на main и запушить его:
    ```powershell
-   git switch master
+   git switch main
    git pull --ff-only
-   git tag -a v1.2.2 -m "v1.2.2"
-   git push origin v1.2.2
+   git tag -a v1.0.0 -m "v1.0.0"
+   git push origin v1.0.0
    ```
    Если HTTPS без интерактивного входа не пускает — те же команды по SSH (AGENTS.md,
    последний пункт).
 3. Дождаться зелёного прогона по тегу в GitHub Actions (задачи ниже).
-4. Открыть релиз на GitHub и проверить файлы: `vformatter-1.2.2.zip` (ровно один),
-   `SHA256SUMS`, `v_formatter-1.2.2-py3-none-any.whl`, `v_formatter-1.2.2.tar.gz`.
+4. Открыть релиз на GitHub и проверить файлы: `vformatter-1.0.0.zip` (ровно один),
+   `SHA256SUMS`, `v_formatter-1.0.0-py3-none-any.whl`, `v_formatter-1.0.0.tar.gz`.
 5. Edit → вставить текст из `docs/releases/<тег>.md` над заметками, которые составил GitHub.
 
 ### Ручной выпуск (без CI)
 
-Пока Actions не запускаются (с 2026-12-20: аккаунт GitHub скрыт, тикет в поддержке), файлы
-релиза собираются локально так же, как в CI, а релиз создаётся руками. Тег ставится и
+Запасной путь, если Actions не запускаются (так выпускались v1.3.0 и v1.3.1-rc1 в прежнем
+репозитории): файлы релиза собираются локально так же, как в CI, а релиз создаётся руками. Тег ставится и
 пушится как выше. Затем на коммите тега, с пустой `dist\` (Git Bash):
 
 ```bash
-uv run --with build python scripts/build_package.py --version 1.3.0
-uv run python scripts/build_app_zip.py --version 1.3.0
+uv run --with build python scripts/build_package.py --version 1.0.0
+uv run python scripts/build_app_zip.py --version 1.0.0
 cd dist && sha256sum *.zip *.whl *.tar.gz > SHA256SUMS
 ```
 
-На GitHub: Releases → Draft a new release → тег → заголовок `v1.3.0`, описание из
-`docs/releases/v1.3.0.md` → четыре файла из `dist\` → для тега с дефисом — Set as a
-pre-release → Publish release. Пока аккаунт скрыт, API GitHub без входа отвечает 404:
-приложение видит релизы только с токеном владельца в `.env` (`app.updates__github_token`).
+На GitHub: Releases → Draft a new release → тег → заголовок `v1.0.0`, описание из
+`docs/releases/v1.0.0.md` → четыре файла из `dist\` → для тега с дефисом — Set as a
+pre-release → Publish release.
 
 Тег:
 - `vX.Y.Z` — обычный релиз; кнопка «Обновить» в приложении ведёт на последний такой.
-- С дефисом (`v1.3.0-rc1`) — pre-release: кнопкой «Обновить» не предлагается, но есть в
-  списке версий. В именах wheel и sdist номер нормализован (`1.3.0rc1`), в имени ZIP — как в теге.
+- С дефисом (`v1.1.0-rc1`) — pre-release: кнопкой «Обновить» не предлагается, но есть в
+  списке версий. В именах wheel и sdist номер нормализован (`1.1.0rc1`), в имени ZIP — как в теге.
 - Тег, который не читается как версия, приложение в список не берёт, а сборка wheel на нём
   падает.
 - Не перевыпускать релиз под тем же тегом: у кого эта версия уже распакована в
@@ -201,7 +200,7 @@ pre-release → Publish release. Пока аккаунт скрыт, API GitHub 
 | Событие | Задачи |
 |---|---|
 | push тега `v*` | lint, test → build: ffmpeg и ffprobe из LFS (≈370 МБ, кэш между прогонами), wheel и sdist, `vformatter-<версия>.zip`, `SHA256SUMS` на все файлы → release: GitHub Release со всеми файлами из `dist/` и заметками, которые составляет GitHub |
-| push в master, PR | lint, test, wheel и sdist; без LFS и ZIP |
+| push в main, PR | lint, test, wheel и sdist; без LFS и ZIP |
 | ручной запуск (Run workflow) | как по тегу, но без release: файлы — в артефакте прогона `vformatter-package` |
 
 Проверки, которые остановят релиз:
@@ -213,7 +212,7 @@ pre-release → Publish release. Пока аккаунт скрыт, API GitHub 
 - задача release проверяет, что есть ZIP с версией тега и его строка в `SHA256SUMS`
   (`sha256sum` Git Bash пишет `<хеш> *<имя>` — так и должно быть).
 
-Сборка не по тегу: wheel и sdist получают dev-версию из git (`1.2.2.dev54+g<хеш>`), а ZIP —
+Сборка не по тегу: wheel и sdist получают dev-версию из git (`1.0.1.dev5+g<хеш>`), а ZIP —
 номер ближайшего тега (`git describe --tags --abbrev=0`). ZIP из ручного запуска носит
 номер уже вышедшей версии — пользователям его не раздавать.
 
@@ -222,8 +221,8 @@ pre-release → Publish release. Пока аккаунт скрыт, API GitHub 
 ```powershell
 git lfs pull                                      # иначе build_app_zip.py откажется
 python -m pip install build                       # для build_package.py
-python scripts\build_package.py --version 1.2.2   # dist\ wheel и sdist
-python scripts\build_app_zip.py --version 1.2.2   # build\app\ и dist\vformatter-1.2.2.zip
+python scripts\build_package.py --version 1.0.0   # dist\ wheel и sdist
+python scripts\build_app_zip.py --version 1.0.0   # build\app\ и dist\vformatter-1.0.0.zip
 ```
 Без `--version`: wheel и sdist — версия из git (на коммите с тегом — номер тега, дальше —
 dev-версия), ZIP — ближайший тег; без тегов в истории `build_app_zip.py` требует `--version`.
@@ -234,7 +233,7 @@ python.org один раз (`build\cache\`, sha256 закреплён в скр�
 `uv.lock`. `VFormatter.exe` компилирует `zig cc` (`ziglang` из группы dev в `uv.lock`: его
 ставит `uv sync`, а сборка без него берёт его через `uv run`). Папка версии собирается в
 `build\app\` (каждый раз заново) и работает как есть; ZIP — она же. Устройство папки —
-докстринг скрипта. Только лаунчер: `uv run python scripts\build_launcher.py --version 1.3.0`
+докстринг скрипта. Только лаунчер: `uv run python scripts\build_launcher.py --version 1.0.0`
 (в `build\launcher\`).
 
 ### Как релиз доходит до пользователей
@@ -248,11 +247,13 @@ python.org один раз (`build\cache\`, sha256 закреплён в скр�
 - **Git-клон** (`DevelopmentUpdater`): версии показывает, но не ставит — `git pull`, `uv sync`.
 - **Если репозиторий закроют:** без `app.updates__github_token` в `.env` приложение не видит
   ни одного релиза («Отладка» → «нет опубликованных релизов») — раздел «Частые проблемы».
-- **Установки `v1.2.1` и раньше** — git-клоны со старым апдейтером (`GitUpdater`). Новый
-  тег может появиться в их списке версий после `git fetch`, но **переключать их на версии
-  без `interpreters/` нельзя**: в таком дереве нет ни Python, ни `Run.cmd`, которым клон
-  запускается, — он перестанет запускаться. Перенос вручную: распаковать релизный ZIP в
-  новую папку, перенести туда `db/` и `.env`, запускать её `VFormatter.exe`.
+- **Установки `v1.2.1` и раньше** (прежний репозиторий, до первого релиза `v1.0.0`) —
+  git-клоны со старым апдейтером (`GitUpdater`). Их номера выше `1.0.0`, и новые теги они
+  не видят: смотрят в прежний репозиторий. Если тег всё же появится в их списке, то
+  **переключать их на версии без `interpreters/` нельзя**: в таком дереве нет ни Python, ни
+  `Run.cmd`, которым клон запускается, — он перестанет запускаться. Перенос вручную:
+  распаковать релизный ZIP в новую папку, перенести туда `db/` и `.env`, запускать её
+  `VFormatter.exe`.
 
 ## Что НЕ делать
 
