@@ -1,0 +1,52 @@
+# Normalize line endings: LF stored in the index/objects, whatever core.autocrlf says.
+
+# Default: let git decide per-file, store LF in the repository.
+* text=auto
+
+# Source / docs / config
+*.py    text eol=lf
+*.md    text eol=lf
+*.json  text eol=lf
+*.toml  text eol=lf
+*.yaml  text eol=lf
+*.yml   text eol=lf
+*.cfg   text eol=lf
+*.ini   text eol=lf
+*.txt   text eol=lf
+*.css   text eol=lf
+*.js    text eol=lf
+*.html  text eol=lf
+*.xml   text eol=lf
+*.c     text eol=lf
+*.manifest text eol=lf
+
+# Windows scripts must stay CRLF (batch files are picky about LF-only).
+*.cmd   text eol=crlf
+*.bat   text eol=crlf
+*.ps1   text eol=crlf
+
+# Binary-ish: never touch content
+*.png   binary
+*.ico   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.wav   binary
+*.mp3   binary
+*.pdf   binary
+*.zip   binary
+*.gz    binary
+*.7z    binary
+*.db    binary
+*.db-wal binary
+*.db-shm binary
+*.log   binary
+
+# Executables / native libs: content-managed, no EOL conversion
+*.exe   binary
+*.dll   binary
+*.pyd   binary
+*.sys   binary
+
+# Git LFS assets
+binaries/* filter=lfs diff=lfs merge=lfs -text

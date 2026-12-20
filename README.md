@@ -1,0 +1,43 @@
+# V-Formatter
+
+A simple GUI tool for working with video files.
+
+Backed by [**FFmpeg**](https://www.ffmpeg.org/).
+
+## Features
+- Video concatenation (join) without re-encoding.
+- DVR recordings (`264DV` `.h264` / `.h265` files) are joined into a playable MP4:
+  correct frame rate, G.711 audio as AAC, recording time read from the file header
+  (see [docs/DVR_264DV.md](docs/DVR_264DV.md)).
+- GUI built with `PySide6`.
+
+## Installation & Run
+Download `vformatter-<version>.zip` from the latest release, unpack it anywhere and run
+`VFormatter.exe`. Updates are installed from the application window.
+
+Development ([uv](https://docs.astral.sh/uv/), Git LFS for ffmpeg):
+```bash
+git clone https://github.com/Foster-pkg/v-formatter.git
+cd v-formatter
+git lfs pull
+uv sync
+uv run python -m vformatter
+```
+The release ZIP is built by `uv run python scripts/build_app_zip.py --version X.Y.Z`
+(release steps: [docs/OPERATIONS.md](docs/OPERATIONS.md), «Релиз»).
+
+## Documentation
+
+All project documentation lives in [`docs/`](docs/):
+
+- [docs/PROJECT_MAP.md](docs/PROJECT_MAP.md) — project structure and module map
+- [docs/AGENTS.md](docs/AGENTS.md) — guide for AI coding agents working on this repo
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — operational runbook (build, run, release)
+- [docs/ROADMAP.md](docs/ROADMAP.md) — current plan: releases only, no vendored runtime
+- [docs/PERF_REPORT.md](docs/PERF_REPORT.md) — performance analysis report
+- [docs/DVR_264DV.md](docs/DVR_264DV.md) — DVR `264DV` recordings: format and how they are joined
+- [docs/I18N.md](docs/I18N.md) — localization plan: complete Russian and English, launcher included
+- [docs/releases/](docs/releases/) — release notes, one file per tag (the text of the GitHub release)
+
+## Feedback & Bugs
+Found a bug or have a suggestion? Open an [Issue](https://github.com/Foster-pkg/v-formatter/issues).

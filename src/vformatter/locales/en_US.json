@@ -1,0 +1,25 @@
+{
+  "origin": {
+    "repo": "GitHub",
+    "repo_tooltip": "Open repository page",
+    "feedback": "Feedback",
+    "feedback_tooltip": "Report a bug or suggest an improvement"
+  },
+  "logs_skipped": "… {} line(s) skipped (all of them are in the log file)",
+  "error": {
+    "unhandled": {
+      "title": "Internal error",
+      "message": "An unexpected error occurred in the application:\n{}\n\nIt keeps running, but the result of the last action may be incomplete.\nDetails are in the log:\n{}"
+    }
+  },
+  "launcher": {
+    "no_exe_path": "Cannot determine the path of VFormatter.exe.",
+    "bad_exe_path": "Unexpected path of VFormatter.exe:",
+    "path_too_long": "The path of the application folder is too long:",
+    "no_python": "Cannot load the application's Python:",
+    "no_py_main": "The application's Python has no Py_Main:",
+    "bad_command_line": "Cannot parse the command line:",
+    "no_memory": "Not enough memory to start.",
+    "windows_error": "Windows error"
+  }
+}

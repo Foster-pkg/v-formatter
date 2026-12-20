@@ -1,0 +1,27 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+
+# PyCharm
+#  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
+#  be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
+#  and can be added to the global gitignore or merged into this file.  For a more nuclear
+#  option (not recommended) you can uncomment the following to ignore the entire idea folder.
+.idea/
+
+# Certificates
+*.pem
+
+# Local: settings (may hold the GitHub token), data, logs
+.env
+logs/
+db/
+
+# Build and test output
+dist/
+build/
+.pytest_cache/
+.lfs-assets-id
+
+# uv environment, linters
+.venv/
+.ruff_cache/

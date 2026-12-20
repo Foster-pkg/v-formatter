@@ -1,0 +1,74 @@
+[build-system]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.5"]
+build-backend = "hatchling.build"
+
+[project]
+name = "v-formatter"
+dynamic = ["version"]
+description = "Portable Windows GUI for lossless video concatenation with FFmpeg"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.14"
+authors = [{ name = "Foster-pkg" }]
+keywords = ["ffmpeg", "video", "concat", "pyside6", "portable"]
+classifiers = [
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: Microsoft :: Windows",
+    "Environment :: Win32 (MS Windows)",
+    "Topic :: Multimedia :: Video",
+]
+dependencies = [
+    # QtCore, QtGui and QtWidgets only: the full PySide6 adds PySide6-Addons (437 MB, WebEngine).
+    "PySide6-Essentials==6.11.1",
+    "pydantic==2.13.*",
+    "pydantic-settings==2.14.*",
+    "loguru==0.7.3",
+    "requests==2.34.*",
+    "humanize==4.15.*",
+    "packaging==26.2",
+    "python-dotenv==1.2.2",
+]
+
+[dependency-groups]
+# `uv sync` installs them with the project (ROADMAP step 2).
+dev = [
+    "pytest>=9",
+    "pre-commit>=4",
+    "ziglang>=0.17.1",
+]
+
+[project.urls]
+Homepage = "https://github.com/Foster-pkg/v-formatter"
+Repository = "https://github.com/Foster-pkg/v-formatter"
+Issues = "https://github.com/Foster-pkg/v-formatter/issues"
+
+# A GUI script: the launcher pip makes for it on Windows opens no console.
+[project.gui-scripts]
+v-formatter = "vformatter.app:main"
+
+[tool.hatch.version]
+# From git: vX.Y.Z on a tag, X.Y.(Z+1).devN+g<hash> past it (hatch-vcs, setuptools-scm).
+# scripts/build_package.py --version overrides it (CI passes the release tag).
+source = "vcs"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vformatter"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/vformatter",
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+]
+
+[tool.black]
+line-length = 100
+
+[tool.isort]
+profile = "black"
+line_length = 100
+
+[tool.pytest.ini_options]
+# `uv sync` installs the package (editable): tests import it like the application does.
+testpaths = ["tests"]

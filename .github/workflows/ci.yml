@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  lint:
+    name: Lint (pre-commit)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Run pre-commit hooks
+        uses: pre-commit/action@v3.0.1
+
+  test:
+    name: Tests (uv)
+    runs-on: windows-latest
+    steps:
+      # No LFS: ffmpeg-based tests skip themselves on LFS pointers. A shallow clone is
+      # enough: without tags hatch-vcs gives the project a 0.1.devN version.
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      # Python of .python-version and the locked dependencies, pytest included.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run pytest -q -p no:cacheprovider
+
+  build:
+    name: Build package
+    runs-on: windows-latest
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + tags for the version
+
+      # The application ZIP ships ffmpeg/ffprobe from Git LFS (~370 MB): only release
+      # builds fetch them, and only them; the objects are cached between runs.
+      - name: Fetch LFS objects
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        id: lfs
+        shell: bash
+        run: |
+          git lfs ls-files --long --include="binaries/*" | cut -d ' ' -f1 | sort > .lfs-assets-id
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Restore LFS cache
+        if: steps.lfs.outputs.enabled == 'true'
+        uses: actions/cache@v4
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-assets-id') }}
+
+      - name: Pull LFS objects
+        if: steps.lfs.outputs.enabled == 'true'
+        run: git lfs pull --include="binaries/*"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install build tools
+        run: python -m pip install --upgrade pip build
+
+      # A release build carries the version of its tag (vX.Y.Z -> X.Y.Z) in every file.
+      # Other builds: the wheel and the sdist get a dev version from git (hatch-vcs),
+      # the ZIP the nearest tag (scripts/build_*.py).
+      - name: Resolve the version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Fails unless the wheel and the sdist come out with that version.
+      - name: Build sdist and wheel
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python scripts/build_package.py ${VERSION:+--version "$VERSION"}
+
+      # Without dependencies: the GUI entry point and the resources inside the package.
+      - name: Smoke-test the wheel
+        shell: bash
+        run: |
+          python -m pip install --no-deps --target "$RUNNER_TEMP/smoke" dist/*.whl
+          PYTHONPATH="$RUNNER_TEMP/smoke" python scripts/smoke_wheel.py
+
+      # The ZIP's runtime: embeddable Python from python.org plus the dependencies of
+      # uv.lock, installed by uv; zig of uv.lock compiles VFormatter.exe.
+      - uses: astral-sh/setup-uv@v6
+        if: steps.lfs.outputs.enabled == 'true'
+        with:
+          enable-cache: true
+
+      # build_app_zip.py refuses LFS pointers and checks that the staged application
+      # starts on its own runtime, so a broken ZIP cannot ship.
+      - name: Build application ZIP
+        if: steps.lfs.outputs.enabled == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python scripts/build_app_zip.py ${VERSION:+--version "$VERSION"}
+
+      # One SHA256SUMS for all assets: ReleaseUpdater looks up the ZIP's line by name.
+      - name: Generate checksums
+        shell: bash
+        run: |
+          cd dist
+          shopt -s nullglob
+          assets=(*.zip *.whl *.tar.gz)
+          sha256sum "${assets[@]}" > SHA256SUMS
+          cat SHA256SUMS
+          ls -la
+
+      - name: Upload package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vformatter-package
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vformatter-package
+          path: dist/
+
+      # sha256sum of Git Bash marks binary mode: lines read "<hash> *<name>".
+      - name: Check the release assets
+        shell: bash
+        run: |
+          zip="vformatter-${GITHUB_REF_NAME#v}.zip"
+          ls -la dist/
+          test -f "dist/$zip"
+          awk -v name="$zip" '{ sub(/^\*/, "", $2) } $2 == name { found = 1 } END { exit !found }' dist/SHA256SUMS
+
+      - name: Create release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
