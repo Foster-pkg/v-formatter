@@ -10,6 +10,7 @@ Backed by [**FFmpeg**](https://www.ffmpeg.org/).
   correct frame rate, G.711 audio as AAC, recording time read from the file header
   (see [docs/DVR_264DV.md](docs/DVR_264DV.md)).
 - GUI built with `PySide6`.
+- Built-in user guide with examples, readable offline (see [docs/guide/](docs/guide/)).
 
 ## Installation & Run
 Download `vformatter-<version>.zip` from the latest release, unpack it anywhere and run
@@ -41,6 +42,8 @@ All project documentation lives in [`docs/`](docs/):
 - [docs/DVR_264DV.md](docs/DVR_264DV.md) — DVR `264DV` recordings: format and how they are joined
 - [docs/I18N.md](docs/I18N.md) — localization plan: complete Russian and English, launcher included
 - [docs/releases/](docs/releases/) — release notes, one file per tag (the text of the GitHub release)
+- [docs/guide/](docs/guide/) — user guide, one folder per language (Russian for now); built into
+  the app and opened offline with the **Руководство** (Guide) button
 
 ## Feedback & Bugs
 Found a bug or have a suggestion? Open an [Issue](https://github.com/Foster-pkg/v-formatter/issues).

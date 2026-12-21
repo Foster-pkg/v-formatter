@@ -85,10 +85,12 @@ src/
     ui/                 MainWindow и виджеты-менеджеры, i18n, сообщения Qt → лог, окно ошибки
     updates/            ReleaseUpdater (packaged), DevelopmentUpdater, GitHub API, режим
     locales/ media/icons/  строки UI, иконки (ресурсы пакета)
-tests/                  pytest, 198 тестов (см. «Тесты, линтеры, CI»)
+tests/                  pytest, 217 тестов (см. «Тесты, линтеры, CI»)
 perf/benchmarks.py      бенчмарки (отчёт — docs/PERF_REPORT.md)
 docs/                   документация (по-русски); docs/releases/<тег>.md — текст релиза
-                        на GitHub (по-английски, для пользователей)
+                        на GitHub (по-английски, для пользователей); docs/guide/<язык>/ —
+                        руководство пользователя: сборка кладёт его в пакет
+                        (vformatter/guide), окно показывает офлайн
 scripts/                build_package.py (wheel/sdist), build_app_zip.py (папка версии в build/app и
                         релизный ZIP: embeddable Python + uv.lock); версия — --version;
                         build_launcher.py (VFormatter.exe: zig cc из группы dev uv.lock,
@@ -218,9 +220,12 @@ GUI-потоке через сигнал), `TaskScheduler`.
 `main_window.py` (сборка менеджеров, `__on_startup`, обработка `ProcessFinishedEvent`,
 `concat_status`), `widgets/*` — по менеджеру на виджет (каталоги, формат, фильтр времени,
 очередь с чекбоксами, прогресс, таймер, лог — `QPlainTextEdit` с лимитом 5000 строк,
-версия/обновление, ссылка на GitHub), `i18n.py`, `qt_messages.py` (сообщения Qt → loguru с
-префиксом `[Qt]`), `error_dialog.py` (`ErrorDialog`: необработанная ошибка любого потока —
-окно «Внутренняя ошибка» в GUI-потоке, по одному за раз).
+версия/обновление, ссылки «Руководство», GitHub и «Обратная связь»), `guide.py`
+(`find_guide`: копия `docs/guide` в пакете, в клоне — сам `docs/guide`; `GuideDialog` —
+`QTextBrowser` с Markdown страниц, переходы между ними, без сети), `i18n.py`,
+`qt_messages.py` (сообщения Qt → loguru с префиксом `[Qt]`), `error_dialog.py`
+(`ErrorDialog`: необработанная ошибка любого потока — окно «Внутренняя ошибка» в GUI-потоке,
+по одному за раз).
 
 ### src/vformatter/updates
 | Файл | Режим | Суть |
@@ -256,15 +261,15 @@ FFmpeg/ffprobe 8.0 full build (есть libx264/libx265 — используют
 
 ## Тесты, линтеры, CI
 
-- **Тесты:** `tests/` (pytest, 198 шт.): скан (`test_scan.py`), склейка с копированием
+- **Тесты:** `tests/` (pytest, 217 шт.): скан (`test_scan.py`), склейка с копированием
   звука и экранированием путей, 264DV (e2e кодирует видео ffmpeg из `binaries/` и
   пропускается без LFS-бинарника), сырые форматы и порядок склейки, фильтр времени, стоп,
   временные каталоги и место, уровни логов и лог-панель, обновления (ReleaseUpdater,
   DevelopmentUpdater, выбор версии в корне), `VFormatter.exe` (собирается `zig cc` и
   запускается в поддельной папке версии с Python теста), старт окна (offscreen), сборка ZIP,
   MSI (версия, стадия, `UpgradeCode`, что ставит и что удаляет `.wxs`; сам WiX в тестах не
-  запускается), версия wheel и sdist, точка входа
-  и перехват ошибок, горячие пути скана. Запуск — `uv run pytest` (AGENTS.md).
+  запускается), руководство (ссылки страниц, поиск, окно и кнопка, копия в сборке), версия
+  wheel и sdist, точка входа и перехват ошибок, горячие пути скана. Запуск — `uv run pytest` (AGENTS.md).
 - **pre-commit:** black `-l 100`, isort `--profile black`, whitespace/EOF/yaml/large-files;
   окружения хуков — на Python 3.14 (`default_language_version`), git-хук — из `.venv`.
 - **CI** (`.github/workflows/ci.yml`, windows-latest): lint и test (`uv sync --locked`, `uv run

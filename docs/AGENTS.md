@@ -27,12 +27,14 @@ src/vformatter/   — весь код приложения одним пакет
   workers/         — бизнес-воркеры: ScanWorker / ConcatWorker поверх executor'а,
                      FFProcess, DvrConcatProcess (склейка записей DVR 264DV)
   ui/              — MainWindow + виджеты-менеджеры (каждый виджет = *Manager),
-                     i18n
+                     i18n, guide.py — окно руководства
   updates/         — ReleaseUpdater (релизный ZIP), DevelopmentUpdater (клон: только
                      показывает релизы), mode.py — устройство установки и контракт запуска
   locales/         — JSON-локали (ru_RU — полный, en_US — заготовка)
   media/icons/     — иконки
 tests/             — pytest (см. «Как запускать и проверять»)
+docs/guide/        — руководство пользователя по языкам (ru_RU/index.md и страницы):
+                     сборка кладёт его в пакет, окно показывает (ui/guide.py)
 packaging/launcher/ — VFormatter.exe: C-лаунчер (python3.dll папки версии в своём процессе),
                      манифест; контракт запуска — updates/mode.py
 packaging/msi/     — vformatter.wxs: per-user MSI (WiX 7) из папки версии
@@ -122,6 +124,12 @@ db/, logs/, .env   — данные, логи и настройки запуск
   локали. Как должно быть устроено (языки, выбор языка, лаунчер, лог на английском) —
   [I18N.md](I18N.md); правя тексты, не уходить от него.
   `I18n.t(key, *args)` всегда делает `.format(*args)`: строку с `{}` бери с аргументами.
+- Поведение окна изменилось (кнопки, статусы, порядок склейки, фильтр, обновление, файлы
+  установки) — поправить руководство `docs/guide/<язык>/` всех языков: оно уходит в релиз и
+  описывает окно пользователю. Ссылки — только на страницы той же папки языка, без якорей
+  (`#…` в окне не работает); новая страница — ссылка на неё из `index.md` или раздела. Это
+  проверяет `tests/test_guide.py`; сборка (`check_guide` в `build_app_zip.py`) сверяет, что
+  пакет несёт руководство целиком.
 - Внешние процессы — только через `processes.ManagedProcess` / `workers.process.FFProcess`,
   не через голый `subprocess`. `FFProcess` добавляет ffmpeg/ffprobe `-loglevel level+info` и
   берёт уровень строки из тега ffmpeg; свой `-v`/`-loglevel` в команде возвращает
