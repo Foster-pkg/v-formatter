@@ -124,11 +124,66 @@ def test_installs_into_local_programs(package: ET.Element) -> None:
     assert install.get("Name") == "V-Formatter"
 
 
-def test_shortcut_runs_the_launcher_with_the_app_user_model_id(package: ET.Element) -> None:
-    shortcut = package.find(f".//{WIX}Shortcut")
+@pytest.mark.parametrize("folder", ["ProgramMenuFolder", "DesktopFolder"])
+def test_shortcuts_run_the_launcher_with_the_app_user_model_id(
+    package: ET.Element, folder: str
+) -> None:
+    component = package.find(f"{WIX}StandardDirectory[@Id='{folder}']/{WIX}Component")
+    shortcut = component.find(f"{WIX}Shortcut")
+    assert shortcut.get("Name") == "V-Formatter"
     assert shortcut.get("Target") == f"[INSTALLFOLDER]{EXECUTABLE_NAME}"
+    assert shortcut.get("WorkingDirectory") == "INSTALLFOLDER"
     aumid = shortcut.find(f"{WIX}ShortcutProperty[@Key='System.AppUserModel.ID']")
     assert aumid.get("Value") == "$(var.AppUserModelId)"
+
+    # A per-user shortcut is kept by an HKCU value, and the one feature installs it.
+    key = component.find(f"{WIX}RegistryValue[@KeyPath='yes']")
+    assert key.get("Root") == "HKCU"
+    feature = package.find(f"{WIX}Feature[@Id='Application']")
+    assert feature.find(f"{WIX}ComponentRef[@Id='{component.get('Id')}']") is not None
+
+
+def publishes(package: ET.Element, dialog: str, control: str) -> list[ET.Element]:
+    return package.findall(f"{WIX}UI/{WIX}Publish[@Dialog='{dialog}'][@Control='{control}']")
+
+
+def test_installer_shows_its_windows_without_a_license(package: ET.Element) -> None:
+    """Without windows an install looked like a crash: it closed silently, or flashed."""
+    assert "WixToolset.UI.wixext" in build_msi.WIX_EXTENSIONS
+    assert package.find(f"{WIX}UIRef[@Id='WixUI_Common']") is not None
+
+    # Install: Welcome -> Ready to install; no license page anywhere.
+    [welcome_next] = publishes(package, "WelcomeDlg", "Next")
+    assert (welcome_next.get("Event"), welcome_next.get("Value")) == ("NewDialog", "VerifyReadyDlg")
+    named = {e.get("Id") for e in package.iter(f"{WIX}DialogRef")} | {
+        e.get("Value") for e in package.iter(f"{WIX}Publish")
+    }
+    assert not named & {"LicenseAgreementDlg", "WelcomeEulaDlg", "AdvancedWelcomeEulaDlg"}
+
+    # The same package again: Repair or Remove, then Ready.
+    [maintenance_next] = publishes(package, "MaintenanceWelcomeDlg", "Next")
+    assert maintenance_next.get("Value") == "MaintenanceTypeDlg"
+    for button in ("RepairButton", "RemoveButton"):
+        [choice] = publishes(package, "MaintenanceTypeDlg", button)
+        assert choice.get("Value") == "VerifyReadyDlg"
+
+
+def test_finish_launches_the_application(package: ET.Element) -> None:
+    properties = {p.get("Id"): p.get("Value") for p in package.findall(f"{WIX}Property")}
+    assert properties["WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT"] == "Launch V-Formatter"
+    assert properties["WIXUI_EXITDIALOGOPTIONALCHECKBOX"] == "1"  # checked
+    assert properties["WixShellExecTarget"] == f"[INSTALLFOLDER]{EXECUTABLE_NAME}"
+
+    action = package.find(f"{WIX}CustomAction[@Id='LaunchApplication']")
+    assert action.get("DllEntry") == "WixShellExec"
+    assert action.get("Return") == "ignore"  # a failed launch does not fail the install
+
+    launch = [p for p in publishes(package, "ExitDialog", "Finish") if p.get("Event") == "DoAction"]
+    [launch] = launch
+    assert launch.get("Value") == "LaunchApplication"
+    # After an install only: not after Repair or Remove.
+    assert "NOT Installed" in launch.get("Condition")
+    assert "WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1" in launch.get("Condition")
 
 
 def test_install_resets_the_active_version(package: ET.Element) -> None:

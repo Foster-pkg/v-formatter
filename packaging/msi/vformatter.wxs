@@ -3,13 +3,16 @@
   Per-user MSI of V-Formatter, built by scripts/build_msi.py (WiX v7).
 
   It installs the version folder of build_app_zip.py (the files of the release ZIP) into
-  %LOCALAPPDATA%\Programs\V-Formatter, with a Start menu shortcut and an entry in Installed
-  apps; no administrator rights. The folder then works as one unpacked from the ZIP
-  (vformatter.updates.mode): the application keeps its data there (db, logs, .env) and
-  installs its own updates into versions\.
+  %LOCALAPPDATA%\Programs\V-Formatter, with shortcuts in the Start menu and on the desktop
+  and an entry in Installed apps; no administrator rights. The folder then works as one
+  unpacked from the ZIP (vformatter.updates.mode): the application keeps its data there (db,
+  logs, .env) and installs its own updates into versions\.
 
+  - Windows (WixUI dialogs, no license page): Welcome, Ready to install, progress, and Finish
+    with "Launch V-Formatter". The same package run again over its installation (same
+    ProductCode: maintenance mode) offers Repair and Remove.
   - Installing a package, also over an older one, makes its own version the active one:
-    the pointers current and update.pending go.
+    the pointers current and update.pending go. Repair drops them too.
   - Uninstalling (also the old package during an upgrade) removes the program and the
     versions the application installed; db, logs and .env stay.
 
@@ -35,6 +38,54 @@
     <Property Id="ARPNOMODIFY" Value="1" />
     <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
 
+    <!--
+      Windows: WixUI_Minimal without its license page. Install: Welcome -> Ready to install ->
+      progress -> Finish. Maintenance (this very package installed): Welcome -> Repair or
+      Remove -> Ready -> progress -> Finish. Without them an installation looked like a crash:
+      a progress bar that closed silently, and over itself a window that flashed for a second.
+    -->
+    <UI Id="VFormatterUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="WelcomeDlg" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg"
+               Order="1" Condition="NOT Installed OR PATCH" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg"
+               Order="2" Condition="Installed AND NOT PATCH" />
+
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+
+      <!-- The check box shows after an install only (NOT Installed), not after Repair or Remove. -->
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication"
+               Order="1" Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+
+    <!-- "Launch V-Formatter", checked: WixShellExec starts it in its own folder, as the shortcuts do. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch V-Formatter" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[INSTALLFOLDER]VFormatter.exe" />
+    <CustomAction Id="LaunchApplication" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)"
+                  DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+
     <!-- Folders the uninstall clears: written at install, read back before removal. -->
     <Property Id="VERSIONS_DIR">
       <RegistrySearch Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="VersionsDir" Type="raw" />
@@ -58,9 +109,11 @@
     <Feature Id="Application" Title="V-Formatter">
       <Files Directory="INSTALLFOLDER" Include="!(bindpath.App)\**" />
       <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
       <ComponentRef Id="InstallState" />
     </Feature>
 
+    <!-- The same shortcut in the Start menu and on the user's desktop. -->
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="StartMenuShortcut">
         <Shortcut Id="StartMenuShortcut"
@@ -71,6 +124,19 @@
           <ShortcutProperty Key="System.AppUserModel.ID" Value="$(var.AppUserModelId)" />
         </Shortcut>
         <RegistryValue Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut">
+        <Shortcut Id="DesktopShortcut"
+                  Name="V-Formatter"
+                  Target="[INSTALLFOLDER]VFormatter.exe"
+                  WorkingDirectory="INSTALLFOLDER">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="$(var.AppUserModelId)" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="DesktopShortcut"
                        Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </StandardDirectory>

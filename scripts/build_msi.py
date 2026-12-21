@@ -11,7 +11,7 @@ updates itself as from the ZIP. Run it right after ``build_app_zip.py``: a stage
 been started holds user data (``db``, ``logs``, ``.env``), and the build refuses it.
 
 Needs the .NET SDK: WiX is the local tool of ``.config/dotnet-tools.json`` (``dotnet tool
-restore`` installs it), its util extension comes from NuGet into ``build/msi``. WiX v7
+restore`` installs it), its util and UI extensions come from NuGet into ``build/msi``. WiX v7
 wants its EULA (Open Source Maintenance Fee, v1.1) accepted: the owner accepted it for
 this project on 2026-12-21, so the build passes ``-acceptEula wix7``.
 """
@@ -34,7 +34,8 @@ APP_SOURCE = REPO_ROOT / "src" / "vformatter" / "app.py"
 WORK_DIR = BUILD_DIR / "msi"
 
 WIX_EULA = "wix7"
-WIX_EXTENSIONS = ("WixToolset.Util.wixext",)
+# Util: RemoveFolderEx and WixShellExec ("Launch V-Formatter"); UI: the dialogs.
+WIX_EXTENSIONS = ("WixToolset.Util.wixext", "WixToolset.UI.wixext")
 # ICEs that only object to what the package means to do: components in the user profile
 # keyed by files (ICE38), its folders without RemoveFolder rows (ICE64), per-user folders
 # (ICE91), and upgrades from the same version (ICE61: a pre-release and its release share
