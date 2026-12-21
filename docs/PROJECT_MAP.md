@@ -22,6 +22,7 @@
   [I18N.md](I18N.md).
 - Портативность: релизный ZIP несёт embeddable Python 3.14.11 с зависимостями из `uv.lock` и
   FFmpeg 8.0 (gyan.dev full build) — пользователь распаковывает его и запускает `VFormatter.exe`.
+  Те же файлы ставит per-user MSI в `%LOCALAPPDATA%\Programs\V-Formatter` (ROADMAP, шаг 11).
   В репозитории нет ни Python, ни Git: разработка — в окружении uv.
 
 ## Состояние веток (2026-12-20)
@@ -69,6 +70,8 @@
 ```
 packaging/launcher/     VFormatter.exe: C-лаунчер (python3.dll своей папки в своём процессе,
                         Py_Main с -m vformatter), манифест; значок и версия — при сборке
+packaging/msi/          vformatter.wxs: per-user MSI (WiX 7) из папки версии; UpgradeCode не менять
+.config/dotnet-tools.json  WiX 7 — локальный инструмент dotnet (dotnet tool restore)
 src/
   vformatter/           весь код одним пакетом; версия — из git-тега (hatch-vcs)
     app.py              main(): настройки, лог, перехват ошибок, БД, AppUserModelID, Qt, окно
@@ -82,7 +85,7 @@ src/
     ui/                 MainWindow и виджеты-менеджеры, i18n, сообщения Qt → лог, окно ошибки
     updates/            ReleaseUpdater (packaged), DevelopmentUpdater, GitHub API, режим
     locales/ media/icons/  строки UI, иконки (ресурсы пакета)
-tests/                  pytest, 173 теста (см. «Тесты, линтеры, CI»)
+tests/                  pytest, 198 тестов (см. «Тесты, линтеры, CI»)
 perf/benchmarks.py      бенчмарки (отчёт — docs/PERF_REPORT.md)
 docs/                   документация (по-русски); docs/releases/<тег>.md — текст релиза
                         на GitHub (по-английски, для пользователей)
@@ -91,8 +94,9 @@ scripts/                build_package.py (wheel/sdist), build_app_zip.py (пап
                         build_launcher.py (VFormatter.exe: zig cc из группы dev uv.lock,
                         .ico из icon.png через Qt, версия в свойствах файла, тексты
                         из разделов launcher каталогов → messages.h);
-                        smoke_wheel.py (проверка wheel в CI)
-.github/workflows/ci.yml  lint, test (uv) → build (+ZIP, SHA256SUMS) → release по тегу v*
+                        smoke_wheel.py (проверка wheel в CI);
+                        build_msi.py (MSI из папки версии: WiX, проверка ICE)
+.github/workflows/ci.yml  lint, test (uv) → build (+ZIP, MSI, SHA256SUMS) → release по тегу v*
 pyproject.toml  uv.lock  .python-version   зависимости и окружение разработки (uv sync)
 binaries/               ffmpeg.exe, ffprobe.exe (Git LFS, ~190 МБ каждый)
 db/  logs/  .env        данные пользователя (в .gitignore); в packaged-режиме — в корне
@@ -236,7 +240,8 @@ GUI-потоке через сигнал), `TaskScheduler`.
 | `<результат>\<имя>-<hex>.vformatter-tmp\` | потоки 264DV, если на диске `%TEMP%` нет места; удаляется после склейки | — |
 | `~/.local/share/VFormatter/` | `updates/` (скачанное); `tools/` — копия PortableGit от версий до 1.3, не нужна | — |
 | `versions/<тег>/`, `current`, `update.pending` | версии из обновлений в корне релизной установки | — |
-| `dist/`, `build/`, `.lfs-assets-id` | артефакты сборки; `build/app/` — папка версии (запускается как есть), `build/cache/` — архив встраиваемого Python | нет (.gitignore) |
+| `%LOCALAPPDATA%\Programs\V-Formatter\` | установка из MSI (как распакованный ZIP); `HKCU\Software\Foster-pkg\V-Formatter` — её пути для удаления | — |
+| `dist/`, `build/`, `.lfs-assets-id` | артефакты сборки; `build/app/` — папка версии (запускается как есть), `build/cache/` — архив встраиваемого Python, `build/msi/` — расширение WiX и промежуточные файлы MSI | нет (.gitignore) |
 
 ## Зависимости
 
@@ -251,19 +256,21 @@ FFmpeg/ffprobe 8.0 full build (есть libx264/libx265 — используют
 
 ## Тесты, линтеры, CI
 
-- **Тесты:** `tests/` (pytest, 173 шт.): скан (`test_scan.py`), склейка с копированием
+- **Тесты:** `tests/` (pytest, 198 шт.): скан (`test_scan.py`), склейка с копированием
   звука и экранированием путей, 264DV (e2e кодирует видео ffmpeg из `binaries/` и
   пропускается без LFS-бинарника), сырые форматы и порядок склейки, фильтр времени, стоп,
   временные каталоги и место, уровни логов и лог-панель, обновления (ReleaseUpdater,
   DevelopmentUpdater, выбор версии в корне), `VFormatter.exe` (собирается `zig cc` и
   запускается в поддельной папке версии с Python теста), старт окна (offscreen), сборка ZIP,
-  версия wheel и sdist, точка входа
+  MSI (версия, стадия, `UpgradeCode`, что ставит и что удаляет `.wxs`; сам WiX в тестах не
+  запускается), версия wheel и sdist, точка входа
   и перехват ошибок, горячие пути скана. Запуск — `uv run pytest` (AGENTS.md).
 - **pre-commit:** black `-l 100`, isort `--profile black`, whitespace/EOF/yaml/large-files;
   окружения хуков — на Python 3.14 (`default_language_version`), git-хук — из `.venv`.
 - **CI** (`.github/workflows/ci.yml`, windows-latest): lint и test (`uv sync --locked`, `uv run
-  pytest`, offscreen) → build (wheel, sdist; ZIP и `SHA256SUMS` — только с ffmpeg из LFS,
-  т. е. по тегу или вручную; среду ZIP ставит uv из `uv.lock`; по тегу версия всех файлов —
+  pytest`, offscreen) → build (wheel, sdist; ZIP, MSI и `SHA256SUMS` — только с ffmpeg из LFS,
+  т. е. по тегу или вручную; среду ZIP ставит uv из `uv.lock`, MSI собирает WiX из
+  `.config/dotnet-tools.json` на .NET SDK образа; по тегу версия всех файлов —
   из тега) → release по тегу `v*`. Как выпускать —
   OPERATIONS.md, «Релиз».
 
@@ -436,6 +443,8 @@ FFmpeg/ffprobe 8.0 full build (есть libx264/libx265 — используют
 | Приоритет | Задача |
 |---|---|
 | P1 | Проверить обновление из `v1.0.0` на следующий релиз: подтверждение старта, откат при падении (ROADMAP, шаг 7) |
+| P1 | Первый релиз с MSI: собрать в CI, поставить из релиза, обновить из окна и поставить MSI следующей версии поверх (ROADMAP, шаг 11) |
+| P2 | Подпись `VFormatter.exe` и MSI: выбрать поставщика (SignPath Foundation, Azure Artifact Signing, Certum) |
 | P2 | 264DV: G.711 µ-law — нужен образец (код кодека в заголовке неизвестен) |
 | P2 | Полный английский интерфейс и выбор языка (I18N.md, шаги 10.2–10.4) |
 | P3 | Число воркеров скана ~2×cpu вместо `max(cpu*2, 32)` (PERF_REPORT, пункт 3) |

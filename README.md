@@ -13,7 +13,9 @@ Backed by [**FFmpeg**](https://www.ffmpeg.org/).
 
 ## Installation & Run
 Download `vformatter-<version>.zip` from the latest release, unpack it anywhere and run
-`VFormatter.exe`. Updates are installed from the application window.
+`VFormatter.exe`. Or install `vformatter-<version>.msi`: no administrator rights needed,
+it goes to `%LOCALAPPDATA%\Programs\V-Formatter` with a Start menu shortcut and is removed
+from Installed apps. Either way, updates are installed from the application window.
 
 Development ([uv](https://docs.astral.sh/uv/), Git LFS for ffmpeg):
 ```bash
@@ -23,8 +25,9 @@ git lfs pull
 uv sync
 uv run python -m vformatter
 ```
-The release ZIP is built by `uv run python scripts/build_app_zip.py --version X.Y.Z`
-(release steps: [docs/OPERATIONS.md](docs/OPERATIONS.md), «Релиз»).
+The release ZIP is built by `uv run python scripts/build_app_zip.py --version X.Y.Z`, the
+MSI from it by `uv run python scripts/build_msi.py --version X.Y.Z` (needs the .NET SDK;
+release steps: [docs/OPERATIONS.md](docs/OPERATIONS.md), «Релиз»).
 
 ## Documentation
 

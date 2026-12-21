@@ -7,6 +7,8 @@
 **V-Formatter** (`VFormatter`) — Windows GUI-приложение (PySide6) для склейки видео
 через FFmpeg. Пользователь распаковывает релизный ZIP (свой Python, зависимости, FFmpeg) и
 запускает `VFormatter.exe` — отдельная установка не нужна; обновления ставит само приложение.
+Те же файлы есть и в MSI: он ставит их в `%LOCALAPPDATA%\Programs\V-Formatter` без прав
+администратора, дальше это та же установка.
 Разработка — в окружении uv, в репозитории нет ни Python, ни Git. План —
 [ROADMAP.md](ROADMAP.md).
 
@@ -33,8 +35,10 @@ src/vformatter/   — весь код приложения одним пакет
 tests/             — pytest (см. «Как запускать и проверять»)
 packaging/launcher/ — VFormatter.exe: C-лаунчер (python3.dll папки версии в своём процессе),
                      манифест; контракт запуска — updates/mode.py
+packaging/msi/     — vformatter.wxs: per-user MSI (WiX 7) из папки версии
 scripts/           — сборка: build_package.py (wheel, sdist), build_app_zip.py (ZIP),
-                     build_launcher.py (VFormatter.exe, zig cc)
+                     build_launcher.py (VFormatter.exe, zig cc), build_msi.py (MSI)
+.config/dotnet-tools.json — WiX как локальный инструмент dotnet (dotnet tool restore)
 binaries/          — ffmpeg.exe / ffprobe.exe (Git LFS)
 db/, logs/, .env   — данные, логи и настройки запуска из клона, в git не попадают
 ```
@@ -69,6 +73,13 @@ db/, logs/, .env   — данные, логи и настройки запуск
   `VFormatter.exe` (процесс приложения называется так, а не `pythonw.exe`).
   `VFormatter.exe` при ошибке до старта Python показывает окно сообщения и ждёт: в
   автоматических проверках папка версии должна быть целой.
+- MSI: `build_msi.py` берёт папку версии, которую не запускали. `build\app\` после запуска
+  несёт базу, логи и, возможно, `.env` с токеном — её не удалять и не пересобирать ради
+  MSI: собрать свою (`build_app_zip.build_stage(version, stage=BUILD_DIR / "msi-stage")`) и
+  передать `--stage`. Установка MSI на машине — в профиль пользователя
+  (`%LOCALAPPDATA%\Programs\V-Formatter`, `HKCU\Software\Foster-pkg\V-Formatter`, ярлык в
+  «Пуске»): перед проверкой убедиться, что там нет установки пользователя, после —
+  `msiexec /x {ProductCode} /qn` и удалить оставшуюся папку со своими тестовыми данными.
 - **Тесты:** `uv run pytest -q -p no:cacheprovider` (так же в CI). Окна — offscreen: тесты
   сами ставят `QT_QPA_PLATFORM=offscreen` и `QT_QPA_FONTDIR`. e2e-тест 264DV кодирует видео
   ffmpeg из `binaries/` и пропускается без LFS-бинарника.
@@ -97,6 +108,11 @@ db/, logs/, .env   — данные, логи и настройки запуск
 - Новый модуль Qt (`from PySide6.QtSvg import ...` и т. п.) — добавить его `.pyd`, `Qt6*.dll`
   и нужные плагины в `PYSIDE_KEEP` (`scripts/build_app_zip.py`): ZIP несёт только то, что там
   перечислено; `tests/test_build_app_zip.py` сверяет импорты с этим списком.
+- `UpgradeCode` в `packaging/msi/vformatter.wxs` не менять (тест его закрепляет): MSI с
+  другим кодом поставится рядом, а не поверх. Новая папка в папке версии (рядом с
+  `python\`, `src\`, `binaries\`) — добавить её в `STAGE_ENTRIES` (`scripts/build_msi.py`)
+  и в удаление (`util:RemoveFolderEx`) в `.wxs`; `tests/test_build_msi.py` сверяет одно с
+  другим.
 - При импорте модуля ничего не создавать и не менять (каталоги, окружение, `sys.path`, хуки,
   объекты настроек) — всё в `vformatter.app.main()`; это проверяет `tests/test_app_entry.py`.
 - Конфигурация только через `vformatter/core/settings.py` (`load_settings()` в `main()`;
