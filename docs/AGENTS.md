@@ -79,9 +79,12 @@ db/, logs/, .env   — данные, логи и настройки запуск
   несёт базу, логи и, возможно, `.env` с токеном — её не удалять и не пересобирать ради
   MSI: собрать свою (`build_app_zip.build_stage(version, stage=BUILD_DIR / "msi-stage")`) и
   передать `--stage`. Установка MSI на машине — в профиль пользователя
-  (`%LOCALAPPDATA%\Programs\V-Formatter`, `HKCU\Software\Foster-pkg\V-Formatter`, ярлык в
-  «Пуске»): перед проверкой убедиться, что там нет установки пользователя, после —
-  `msiexec /x {ProductCode} /qn` и удалить оставшуюся папку со своими тестовыми данными.
+  (`%LOCALAPPDATA%\Programs\V-Formatter`, `HKCU\Software\Foster-pkg\V-Formatter`, ярлыки в
+  «Пуске» и на рабочем столе): перед проверкой убедиться, что там нет установки
+  пользователя, после — `msiexec /x {ProductCode} /qn` и удалить оставшуюся папку со своими
+  тестовыми данными. Окна установщика появляются на экране пользователя, и он может их
+  нажать: проверять без окон (`/qn`; Repair — `REINSTALL=ALL REINSTALLMODE=ecmus /qn`, так
+  его делает кнопка), а окна — только когда проверяются сами окна.
 - **Тесты:** `uv run pytest -q -p no:cacheprovider` (так же в CI). Окна — offscreen: тесты
   сами ставят `QT_QPA_PLATFORM=offscreen` и `QT_QPA_FONTDIR`. e2e-тест 264DV кодирует видео
   ffmpeg из `binaries/` и пропускается без LFS-бинарника.

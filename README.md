@@ -15,8 +15,9 @@ Backed by [**FFmpeg**](https://www.ffmpeg.org/).
 ## Installation & Run
 Download `vformatter-<version>.zip` from the latest release, unpack it anywhere and run
 `VFormatter.exe`. Or install `vformatter-<version>.msi`: no administrator rights needed,
-it goes to `%LOCALAPPDATA%\Programs\V-Formatter` with a Start menu shortcut and is removed
-from Installed apps. Either way, updates are installed from the application window.
+it goes to `%LOCALAPPDATA%\Programs\V-Formatter` with Start menu and desktop shortcuts and
+is removed from Installed apps; running the same MSI again offers Repair or Remove. Either
+way, updates are installed from the application window.
 
 Development ([uv](https://docs.astral.sh/uv/), Git LFS for ffmpeg):
 ```bash
