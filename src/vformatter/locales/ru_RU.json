@@ -22,10 +22,17 @@
   "app_current_version": "Текущая версия",
   "app_all_versions": "Доступные версии",
   "origin": {
+    "guide": "Руководство",
+    "guide_tooltip": "Как пользоваться V-Formatter: примеры и частые вопросы",
     "repo": "GitHub",
     "repo_tooltip": "Открыть страницу репозитория",
     "feedback": "Обратная связь",
     "feedback_tooltip": "Сообщить об ошибке или предложить улучшение"
+  },
+  "guide": {
+    "title": "Руководство V-Formatter",
+    "back": "← Назад",
+    "home": "Содержание"
   },
   "version": {
     "log": {

@@ -1,9 +1,16 @@
 {
   "origin": {
+    "guide": "Guide",
+    "guide_tooltip": "How to use V-Formatter: examples and common questions",
     "repo": "GitHub",
     "repo_tooltip": "Open repository page",
     "feedback": "Feedback",
     "feedback_tooltip": "Report a bug or suggest an improvement"
+  },
+  "guide": {
+    "title": "V-Formatter guide",
+    "back": "← Back",
+    "home": "Contents"
   },
   "logs_skipped": "… {} line(s) skipped (all of them are in the log file)",
   "error": {

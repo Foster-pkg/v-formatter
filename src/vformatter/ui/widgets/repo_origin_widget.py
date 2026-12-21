@@ -6,21 +6,40 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 from vformatter.core.models import AppInfoModel
+from vformatter.ui.guide import GuideDialog, find_guide
 from vformatter.ui.i18n import I18n
+
+LINK_BUTTON_STYLE = """
+    QPushButton {
+        color: #4a9eff;
+        border: none;
+        font-size: 12px;
+    }
+    QPushButton:hover {
+        color: #2a7fff;
+        text-decoration: underline;
+    }
+"""
 
 
 class RepoOriginWidget(QWidget):
+    """Links at the top of the window: the guide, the repository, feedback."""
+
     def __init__(
         self,
         app_info: AppInfoModel,
         i18n: I18n,
         origin_icon_path: str | Path | None = None,
         parent: QWidget | None = None,
+        guide_index: Path | None = None,
     ) -> None:
         super().__init__(parent)
         self._app_info = app_info
         self._i18n = i18n
         self._origin_icon_path = origin_icon_path
+        self._guide_index = guide_index if guide_index is not None else find_guide(i18n.lang)
+        self.guide_btn: QPushButton | None = None
+        self.guide_dialog: GuideDialog | None = None
 
         self._init_ui()
 
@@ -29,24 +48,15 @@ class RepoOriginWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
 
-        button_style = """
-            QPushButton {
-                color: #4a9eff;
-                border: none;
-                font-size: 12px;
-            }
-            QPushButton:hover {
-                color: #2a7fff;
-                text-decoration: underline;
-            }
-        """
+        buttons: list[QPushButton] = []
+
+        if self._guide_index is not None:
+            self.guide_btn = self._link_button("origin.guide", "origin.guide_tooltip")
+            self.guide_btn.clicked.connect(self.open_guide)
+            buttons.append(self.guide_btn)
 
         if self._app_info.orign_url:
-            btn_github = QPushButton(self._i18n.t("origin.repo"))
-            btn_github.setFlat(True)
-            btn_github.setCursor(Qt.PointingHandCursor)
-            btn_github.setStyleSheet(button_style)
-            btn_github.setToolTip(self._i18n.t("origin.repo_tooltip"))
+            btn_github = self._link_button("origin.repo", "origin.repo_tooltip")
             btn_github.clicked.connect(lambda: webbrowser.open(self._app_info.orign_url))
 
             if self._origin_icon_path:
@@ -57,25 +67,43 @@ class RepoOriginWidget(QWidget):
                         btn_github.fontMetrics().size(Qt.TextSingleLine, "X") * 1.5
                     )
 
-            layout.addWidget(btn_github)
-
-        if self._app_info.orign_url and self._app_info.feedback_url:
-            separator = QLabel("|")
-            separator.setStyleSheet("color: #888; font-size: 14px;")
-            separator.setFixedWidth(12)
-            separator.setAlignment(Qt.AlignCenter)
-            layout.addWidget(separator)
+            buttons.append(btn_github)
 
         if self._app_info.feedback_url:
-            btn_feedback = QPushButton(self._i18n.t("origin.feedback"))
-            btn_feedback.setFlat(True)
-            btn_feedback.setCursor(Qt.PointingHandCursor)
-            btn_feedback.setStyleSheet(button_style)
-            btn_feedback.setToolTip(self._i18n.t("origin.feedback_tooltip"))
+            btn_feedback = self._link_button("origin.feedback", "origin.feedback_tooltip")
             btn_feedback.clicked.connect(lambda: webbrowser.open(self._app_info.feedback_url))
-            layout.addWidget(btn_feedback)
+            buttons.append(btn_feedback)
+
+        for position, button in enumerate(buttons):
+            if position:
+                layout.addWidget(self._separator())
+            layout.addWidget(button)
 
         self.setLayout(layout)
+
+    def _link_button(self, text_key: str, tooltip_key: str) -> QPushButton:
+        button = QPushButton(self._i18n.t(text_key))
+        button.setFlat(True)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setStyleSheet(LINK_BUTTON_STYLE)
+        button.setToolTip(self._i18n.t(tooltip_key))
+        return button
+
+    @staticmethod
+    def _separator() -> QLabel:
+        separator = QLabel("|")
+        separator.setStyleSheet("color: #888; font-size: 14px;")
+        separator.setFixedWidth(12)
+        separator.setAlignment(Qt.AlignCenter)
+        return separator
+
+    def open_guide(self) -> None:
+        """One guide window: a second click brings it to the front."""
+        if self.guide_dialog is None:
+            self.guide_dialog = GuideDialog(self._guide_index, self._i18n, self.window())
+        self.guide_dialog.show()
+        self.guide_dialog.raise_()
+        self.guide_dialog.activateWindow()
 
 
 class RepoOriginManager:

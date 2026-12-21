@@ -28,6 +28,7 @@ class I18n:
         locales_dir: Path,
         encoding: str = "utf-8",
     ) -> None:
+        self.lang = lang
         path = locales_dir / f"{lang}.json"
         self.data: dict[str, str] = loads(path.read_text(encoding=encoding))
 
