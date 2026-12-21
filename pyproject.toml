@@ -54,9 +54,15 @@ source = "vcs"
 [tool.hatch.build.targets.wheel]
 packages = ["src/vformatter"]
 
+# The user guide (docs/guide) goes into the package: the window shows it offline
+# (vformatter.ui.guide). A clone reads docs/guide itself.
+[tool.hatch.build.targets.wheel.force-include]
+"docs/guide" = "vformatter/guide"
+
 [tool.hatch.build.targets.sdist]
 include = [
     "src/vformatter",
+    "docs/guide",
     "README.md",
     "LICENSE",
     "pyproject.toml",

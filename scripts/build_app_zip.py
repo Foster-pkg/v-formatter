@@ -18,7 +18,8 @@ The version folder (layout and launch contract: ``vformatter.updates.mode``)::
                                ``python -m vformatter`` (``build_launcher.py``)
     python/                    embeddable CPython, dependencies in Lib/site-packages
                                (PySide6 trimmed to what the window uses: PYSIDE_KEEP)
-    src/vformatter/            the application package, locales and icons included,
+    src/vformatter/            the application package, locales, icons and the user
+                               guide (docs/guide, as vformatter/guide) included,
     src/v_formatter-<version>.dist-info/
                                installed from the application's wheel: its metadata is
                                where the application reads its version
@@ -48,6 +49,8 @@ DIST_DIR = REPO_ROOT / "dist"
 BUILD_DIR = REPO_ROOT / "build"
 CACHE_DIR = BUILD_DIR / "cache"
 STAGE_DIR = BUILD_DIR / "app"
+# The user guide: the wheel copies it into the package (pyproject.toml), the window shows it.
+GUIDE_SOURCE = REPO_ROOT / "docs" / "guide"
 
 # 3.14 gets Windows binaries with its bugfix releases, until October 2027; .python-version
 # keeps development on the same minor version.
@@ -401,6 +404,22 @@ def check_runtime(stage: Path) -> None:
             )
 
 
+def check_guide(stage: Path, source: Path = GUIDE_SOURCE) -> None:
+    """The package carries the whole user guide of ``source``: the window shows it offline."""
+    packaged = stage / PACKAGE_ROOT_NAME / APP_MODULE / "guide"
+
+    def files(root: Path) -> list[str]:
+        return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+
+    expected = files(source)
+    found = files(packaged) if packaged.is_dir() else []
+    if not expected or found != expected:
+        raise SystemExit(
+            f"The staged package does not carry the user guide of {source}:\n"
+            f"expected {expected}\nfound {found}"
+        )
+
+
 def check_version(stage: Path, expected: str) -> None:
     """The staged application reads ``expected`` from its own metadata, as at run time."""
     code = "from vformatter.updates.mode import read_package_version as v; print(v())"
@@ -434,6 +453,7 @@ def build_stage(version: str, stage: Path = STAGE_DIR) -> Path:
     print(f"PySide6: {pruned / (1024 * 1024):.1f} MiB the window does not use removed")
 
     install_package(stage, wheel)
+    check_guide(stage)
     copy_binaries(stage)
     # The staged runtime has Qt for the icon.
     build_launcher(stage, version, icon_python=python_dir / "python.exe")

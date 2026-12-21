@@ -7,6 +7,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 from vformatter.updates.mode import APP_MODULE, EXECUTABLE_NAME, PACKAGE_ROOT_NAME
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -125,3 +127,31 @@ def test_every_qt_module_the_code_imports_is_kept() -> None:
     for module in imported:
         assert f"{module}.pyd" in build_app_zip.PYSIDE_KEEP, module
         assert f"Qt6{module.removeprefix('Qt')}.dll" in build_app_zip.PYSIDE_KEEP, module
+
+
+def make_guide_source(root: Path) -> Path:
+    (root / "ru_RU").mkdir(parents=True)
+    (root / "ru_RU" / "index.md").write_text("# Руководство\n", encoding="utf-8")
+    (root / "ru_RU" / "joining.md").write_text("# Склейка\n", encoding="utf-8")
+    return root
+
+
+def test_check_guide_wants_the_whole_guide_in_the_package(tmp_path: Path) -> None:
+    source = make_guide_source(tmp_path / "docs-guide")
+    stage = tmp_path / "app"
+    packaged = stage / PACKAGE_ROOT_NAME / APP_MODULE / "guide"
+
+    with pytest.raises(SystemExit, match="user guide"):
+        build_app_zip.check_guide(stage, source)
+
+    make_guide_source(packaged)
+    build_app_zip.check_guide(stage, source)
+
+    (packaged / "ru_RU" / "joining.md").unlink()
+    with pytest.raises(SystemExit, match="joining.md"):
+        build_app_zip.check_guide(stage, source)
+
+
+def test_guide_source_is_docs_guide() -> None:
+    assert build_app_zip.GUIDE_SOURCE == REPO_ROOT / "docs" / "guide"
+    assert (build_app_zip.GUIDE_SOURCE / "ru_RU" / "index.md").is_file()
