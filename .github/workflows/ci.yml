@@ -131,13 +131,22 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: python scripts/build_app_zip.py ${VERSION:+--version "$VERSION"}
 
+      # The same version folder (build/app) as a per-user MSI. WiX is the local dotnet
+      # tool of .config/dotnet-tools.json: any .NET 8+ SDK of the runner image runs it.
+      - name: Build MSI
+        if: steps.lfs.outputs.enabled == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python scripts/build_msi.py ${VERSION:+--version "$VERSION"}
+
       # One SHA256SUMS for all assets: ReleaseUpdater looks up the ZIP's line by name.
       - name: Generate checksums
         shell: bash
         run: |
           cd dist
           shopt -s nullglob
-          assets=(*.zip *.whl *.tar.gz)
+          assets=(*.zip *.msi *.whl *.tar.gz)
           sha256sum "${assets[@]}" > SHA256SUMS
           cat SHA256SUMS
           ls -la
@@ -166,10 +175,11 @@ jobs:
       - name: Check the release assets
         shell: bash
         run: |
-          zip="vformatter-${GITHUB_REF_NAME#v}.zip"
           ls -la dist/
-          test -f "dist/$zip"
-          awk -v name="$zip" '{ sub(/^\*/, "", $2) } $2 == name { found = 1 } END { exit !found }' dist/SHA256SUMS
+          for asset in "vformatter-${GITHUB_REF_NAME#v}.zip" "vformatter-${GITHUB_REF_NAME#v}.msi"; do
+            test -f "dist/$asset"
+            awk -v name="$asset" '{ sub(/^\*/, "", $2) } $2 == name { found = 1 } END { exit !found }' dist/SHA256SUMS
+          done
 
       - name: Create release and upload assets
         uses: softprops/action-gh-release@v2
