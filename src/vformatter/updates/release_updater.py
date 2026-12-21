@@ -202,7 +202,7 @@ class ReleaseUpdater:
         """The application archive and the checksum asset that covers it.
 
         Only ``vformatter-<version>.zip`` is installable: wheels and the sdist of the same
-        release are not an application layout.
+        release are not an application layout, and its MSI is an installer for people.
         """
         assets = {asset.get("name", ""): asset for asset in release.get("assets") or []}
 

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Per-user MSI of V-Formatter, built by scripts/build_msi.py (WiX v7).
+
+  It installs the version folder of build_app_zip.py (the files of the release ZIP) into
+  %LOCALAPPDATA%\Programs\V-Formatter, with a Start menu shortcut and an entry in Installed
+  apps; no administrator rights. The folder then works as one unpacked from the ZIP
+  (vformatter.updates.mode): the application keeps its data there (db, logs, .env) and
+  installs its own updates into versions\.
+
+  - Installing a package, also over an older one, makes its own version the active one:
+    the pointers current and update.pending go.
+  - Uninstalling (also the old package during an upgrade) removes the program and the
+    versions the application installed; db, logs and .env stay.
+
+  Never change UpgradeCode: packages with another one install side by side instead of
+  upgrading.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="V-Formatter"
+           Manufacturer="Foster-pkg"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="6CE81A29-CC51-4EBD-AD91-8C41F95F77E6"
+           Scope="perUser"
+           Compressed="yes">
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of V-Formatter is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="VFormatter.exe" SourceFile="!(bindpath.App)\VFormatter.exe" />
+    <Property Id="ARPPRODUCTICON" Value="VFormatter.exe" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Foster-pkg/v-formatter" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Foster-pkg/v-formatter/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
+
+    <!-- Folders the uninstall clears: written at install, read back before removal. -->
+    <Property Id="VERSIONS_DIR">
+      <RegistrySearch Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="VersionsDir" Type="raw" />
+    </Property>
+    <Property Id="RUNTIME_DIR">
+      <RegistrySearch Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="RuntimeDir" Type="raw" />
+    </Property>
+    <Property Id="PACKAGE_DIR">
+      <RegistrySearch Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="PackageDir" Type="raw" />
+    </Property>
+    <Property Id="BINARIES_DIR">
+      <RegistrySearch Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="BinariesDir" Type="raw" />
+    </Property>
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="V-Formatter" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Application" Title="V-Formatter">
+      <Files Directory="INSTALLFOLDER" Include="!(bindpath.App)\**" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="InstallState" />
+    </Feature>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="StartMenuShortcut"
+                  Name="V-Formatter"
+                  Target="[INSTALLFOLDER]VFormatter.exe"
+                  WorkingDirectory="INSTALLFOLDER">
+          <!-- The window's own AppUserModelID (vformatter.app): one taskbar button. -->
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="$(var.AppUserModelId)" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Component Id="InstallState" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="InstallDir"
+                     Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+      <RegistryValue Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="VersionsDir"
+                     Type="string" Value="[INSTALLFOLDER]versions" />
+      <RegistryValue Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="RuntimeDir"
+                     Type="string" Value="[INSTALLFOLDER]python" />
+      <RegistryValue Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="PackageDir"
+                     Type="string" Value="[INSTALLFOLDER]src" />
+      <RegistryValue Root="HKCU" Key="Software\Foster-pkg\V-Formatter" Name="BinariesDir"
+                     Type="string" Value="[INSTALLFOLDER]binaries" />
+
+      <!-- The installed version is the active one (vformatter.updates.mode). -->
+      <RemoveFile Id="CurrentPointer" Name="current" On="both" />
+      <RemoveFile Id="PendingPointer" Name="update.pending" On="both" />
+
+      <!-- Whole trees: the application adds files there (updates, bytecode caches). -->
+      <util:RemoveFolderEx Id="RemoveVersions" Property="VERSIONS_DIR" On="uninstall" />
+      <util:RemoveFolderEx Id="RemoveRuntime" Property="RUNTIME_DIR" On="uninstall" />
+      <util:RemoveFolderEx Id="RemovePackage" Property="PACKAGE_DIR" On="uninstall" />
+      <util:RemoveFolderEx Id="RemoveBinaries" Property="BINARIES_DIR" On="uninstall" />
+
+      <!-- Empty folders only: with db, logs or .env left the installation folder stays. -->
+      <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+      <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+    </Component>
+  </Package>
+</Wix>

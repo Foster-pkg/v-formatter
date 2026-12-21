@@ -239,11 +239,12 @@ def asset(name: str) -> dict:
     return {"name": name, "browser_download_url": f"https://example.invalid/{name}"}
 
 
-def test_pick_assets_skips_sdist_and_wheel() -> None:
+def test_pick_assets_skips_sdist_wheel_and_msi() -> None:
     release = {
         "assets": [
             asset("v_formatter-1.3.0.tar.gz"),
             asset("v_formatter-1.3.0-py3-none-any.whl"),
+            asset("vformatter-1.3.0.msi"),
             asset(ARCHIVE),
         ]
     }
