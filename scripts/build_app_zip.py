@@ -9,7 +9,9 @@ CI passes ``--version`` from the release tag.
 
 Needs uv (the dependencies and zig come from ``uv.lock``), the real ffmpeg/ffprobe in
 ``binaries/`` (``git lfs pull``) and python.org once for the embeddable Python (cached
-in ``build/cache``). The version folder is staged in ``build/app``: it runs as is
+in ``build/cache``). Error reports (docs/ERROR_REPORTING.md) are on in a build made with
+``VFORMATTER_REPORTING_DSN`` in the environment (CI: a repository secret), with the CA of
+the GlitchTip certificate in ``VFORMATTER_REPORTING_CA`` if no public CA issued it. The version folder is staged in ``build/app``: it runs as is
 (``build/app/VFormatter.exe``) and is then packed into ``<out>/vformatter-<version>.zip``.
 
 The version folder (layout and launch contract: ``vformatter.updates.mode``)::
@@ -20,6 +22,9 @@ The version folder (layout and launch contract: ``vformatter.updates.mode``)::
                                (PySide6 trimmed to what the window uses: PYSIDE_KEEP)
     src/vformatter/            the application package, locales, icons and the user
                                guide (docs/guide, as vformatter/guide) included,
+    src/vformatter/build.env   only with error reports: the DSN of the GlitchTip project
+    src/vformatter/reporting-ca.pem
+                               only with a CA given: the CA of the GlitchTip certificate
     src/v_formatter-<version>.dist-info/
                                installed from the application's wheel: its metadata is
                                where the application reads its version
@@ -37,6 +42,7 @@ import shutil
 import subprocess
 import urllib.request
 import zipfile
+from collections.abc import Mapping
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -128,6 +134,29 @@ print(json.dumps({
 """
 QT_EXPECTED_STYLES = {"windows11", "windowsvista"}
 QT_EXPECTED_FORMATS = {"png", "ico", "jpg"}
+
+# Error reports. Only from the environment, never from the command line: CI masks secrets in
+# its log, a command line is seen in the process list. The names in the package are those
+# vformatter.core.settings reads (BUILD_ENV_FILE; ca_certs relative to the package).
+REPORTING_DSN_ENV = "VFORMATTER_REPORTING_DSN"
+REPORTING_CA_ENV = "VFORMATTER_REPORTING_CA"
+BUILD_ENV_NAME = "build.env"
+REPORTING_CA_NAME = "reporting-ca.pem"
+# https://<key>@<host>[:port][/<prefix>]/<project id>: GlitchTip takes events over TLS only.
+DSN_PATTERN = re.compile(r"https://[^@/\s:]+@[^/\s]+/(?:[^\s]+/)?\d+")
+PEM_CERTIFICATE = "-----BEGIN CERTIFICATE-----"
+
+# Run by the staged interpreter: the SDK loads, and the application finds build.env where
+# the build put it (python-dotenv is what pydantic-settings reads it with).
+REPORTING_CHECK = r"""
+import json, sentry_sdk
+from dotenv import dotenv_values
+from vformatter.core.settings import BUILD_ENV_FILE
+print(json.dumps({
+    "sdk": sentry_sdk.VERSION,
+    "dsn": bool(dotenv_values(BUILD_ENV_FILE).get("app.reporting__dsn")),
+}))
+"""
 
 LFS_POINTER_PREFIX = b"version https://git-lfs.github.com/spec/"
 LFS_POINTER_MAX_SIZE = 1024
@@ -333,6 +362,52 @@ def drop_install_notes(dist_info: Path) -> None:
     record.write_text("\n".join(kept) + "\n", encoding="utf-8")
 
 
+def write_build_env(stage: Path, environ: Mapping[str, str] = os.environ) -> bool:
+    """The DSN of the GlitchTip project (and its CA) into the package; False without a DSN.
+
+    The values are not printed: the DSN names the GlitchTip host, the key lets anyone send
+    events into the project.
+    """
+    dsn = environ.get(REPORTING_DSN_ENV, "").strip()
+    ca = environ.get(REPORTING_CA_ENV, "").strip()
+    package = stage / PACKAGE_ROOT_NAME / APP_MODULE
+    if not dsn:
+        if ca:
+            raise SystemExit(f"{REPORTING_CA_ENV} is set, {REPORTING_DSN_ENV} is not")
+        print(f"Error reports: off ({REPORTING_DSN_ENV} is not set)")
+        return False
+    if not DSN_PATTERN.fullmatch(dsn):
+        raise SystemExit(
+            f"{REPORTING_DSN_ENV} is not a DSN: https://<key>@<host>[:port]/<project id>"
+        )
+
+    lines = [f"app.reporting__dsn={dsn}"]
+    if ca:
+        if PEM_CERTIFICATE not in ca:
+            raise SystemExit(f"{REPORTING_CA_ENV} holds no PEM certificate")
+        (package / REPORTING_CA_NAME).write_text(ca + "\n", encoding="ascii")
+        lines.append(f"app.reporting__ca_certs={REPORTING_CA_NAME}")
+    (package / BUILD_ENV_NAME).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"Error reports: on (DSN of {REPORTING_DSN_ENV}, CA: {'given' if ca else 'certifi'})")
+    return True
+
+
+def check_reporting(stage: Path, expected: bool) -> None:
+    """The staged runtime has the SDK and reads the DSN of build.env, if one was given."""
+    result = subprocess.run(
+        [str(stage / "python" / "python.exe"), "-c", REPORTING_CHECK],
+        capture_output=True,
+        text=True,
+        cwd=stage,
+        timeout=60,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"Error reports do not load in the staged runtime:\n{result.stderr}")
+    report = json.loads(result.stdout.strip().splitlines()[-1])
+    if report["dsn"] is not expected:
+        raise SystemExit(f"The staged application reads no DSN of {BUILD_ENV_NAME}: {report}")
+
+
 def copy_binaries(stage: Path) -> None:
     sources = [REPO_ROOT / "binaries" / name for name in BINARIES]
     missing = [path for path in sources if not path.is_file()]
@@ -454,12 +529,14 @@ def build_stage(version: str, stage: Path = STAGE_DIR) -> Path:
 
     install_package(stage, wheel)
     check_guide(stage)
+    reporting = write_build_env(stage)
     copy_binaries(stage)
     # The staged runtime has Qt for the icon.
     build_launcher(stage, version, icon_python=python_dir / "python.exe")
 
     compile_bytecode(stage)
     check_version(stage, version)
+    check_reporting(stage, reporting)
     check_qt(stage)
     check_runtime(stage)
     return stage

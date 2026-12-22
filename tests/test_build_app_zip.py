@@ -155,3 +155,68 @@ def test_check_guide_wants_the_whole_guide_in_the_package(tmp_path: Path) -> Non
 def test_guide_source_is_docs_guide() -> None:
     assert build_app_zip.GUIDE_SOURCE == REPO_ROOT / "docs" / "guide"
     assert (build_app_zip.GUIDE_SOURCE / "ru_RU" / "index.md").is_file()
+
+
+# Error reports: the DSN of CI's secret goes into the package, nowhere else.
+REPORTING_DSN = "https://0123456789abcdef@glitchtip.example.invalid:9443/7"
+REPORTING_CA = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+
+
+def staged_package(tmp_path: Path) -> Path:
+    package = tmp_path / PACKAGE_ROOT_NAME / APP_MODULE
+    package.mkdir(parents=True)
+    return package
+
+
+def test_build_env_carries_the_dsn_and_ca(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    package = staged_package(tmp_path)
+    environ = {"VFORMATTER_REPORTING_DSN": REPORTING_DSN, "VFORMATTER_REPORTING_CA": REPORTING_CA}
+
+    assert build_app_zip.write_build_env(tmp_path, environ) is True
+
+    lines = (package / "build.env").read_text(encoding="utf-8").splitlines()
+    assert lines == [
+        f"app.reporting__dsn={REPORTING_DSN}",
+        "app.reporting__ca_certs=reporting-ca.pem",
+    ]
+    assert (package / "reporting-ca.pem").read_text(encoding="ascii").strip() == REPORTING_CA
+    assert "0123456789abcdef" not in capsys.readouterr().out
+
+
+def test_build_without_dsn_has_no_build_env(tmp_path: Path) -> None:
+    package = staged_package(tmp_path)
+
+    assert build_app_zip.write_build_env(tmp_path, {}) is False
+    assert sorted(package.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "environ",
+    [
+        {"VFORMATTER_REPORTING_DSN": "http://key@glitchtip.example.invalid/7"},  # no TLS
+        {"VFORMATTER_REPORTING_DSN": "https://glitchtip.example.invalid/7"},  # no key
+        {"VFORMATTER_REPORTING_DSN": REPORTING_DSN, "VFORMATTER_REPORTING_CA": "not a PEM"},
+        {"VFORMATTER_REPORTING_CA": REPORTING_CA},  # a CA without a DSN
+    ],
+)
+def test_build_env_refuses_a_wrong_secret(tmp_path: Path, environ: dict[str, str]) -> None:
+    staged_package(tmp_path)
+
+    with pytest.raises(SystemExit):
+        build_app_zip.write_build_env(tmp_path, environ)
+
+
+def test_build_env_is_where_the_settings_read_it() -> None:
+    from vformatter.core.settings import BUILD_ENV_FILE, PACKAGE_DIR
+
+    assert BUILD_ENV_FILE == PACKAGE_DIR / build_app_zip.BUILD_ENV_NAME
+    assert PACKAGE_DIR.name == APP_MODULE and PACKAGE_DIR.parent.name == PACKAGE_ROOT_NAME
+
+
+def test_wheel_never_takes_build_env() -> None:
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    wheel = re.search(r"\[tool\.hatch\.build\.targets\.wheel\](.*?)\n\[", pyproject, re.S)
+    assert wheel is not None
+    assert '"src/vformatter/build.env"' in wheel.group(1)

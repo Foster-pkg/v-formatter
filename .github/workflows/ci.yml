@@ -124,11 +124,16 @@ jobs:
 
       # build_app_zip.py refuses LFS pointers and checks that the staged application
       # starts on its own runtime, so a broken ZIP cannot ship.
+      # Error reports (docs/ERROR_REPORTING.md): the DSN of the GlitchTip project and, while
+      # no public CA issued its certificate, that CA (PEM) — repository secrets, through the
+      # environment only. Unset: a build without error reports.
       - name: Build application ZIP
         if: steps.lfs.outputs.enabled == 'true'
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          VFORMATTER_REPORTING_DSN: ${{ secrets.GLITCHTIP_DSN }}
+          VFORMATTER_REPORTING_CA: ${{ secrets.GLITCHTIP_CA_PEM }}
         run: python scripts/build_app_zip.py ${VERSION:+--version "$VERSION"}
 
       # The same version folder (build/app) as a per-user MSI. WiX is the local dotnet
