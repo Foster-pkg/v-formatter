@@ -13,6 +13,8 @@ __pycache__/
 
 # Local: settings (may hold the GitHub token), data, logs
 .env
+# Error reports: the release build writes the GlitchTip DSN here (docs/ERROR_REPORTING.md)
+src/vformatter/build.env
 logs/
 db/
 

@@ -5,7 +5,10 @@
     "repo": "GitHub",
     "repo_tooltip": "Open repository page",
     "feedback": "Feedback",
-    "feedback_tooltip": "Report a bug or suggest an improvement"
+    "feedback_tooltip": "Report a bug or suggest an improvement",
+    "feedback_page": "Report a bug on GitHub…",
+    "reporting": "Send error reports",
+    "reporting_tooltip": "The type of the error and its place in the code, the versions of the application and Windows; no paths, file names or log"
   },
   "guide": {
     "title": "V-Formatter guide",
@@ -17,6 +20,15 @@
     "unhandled": {
       "title": "Internal error",
       "message": "An unexpected error occurred in the application:\n{}\n\nIt keeps running, but the result of the last action may be incomplete.\nDetails are in the log:\n{}"
+    }
+  },
+  "reporting": {
+    "consent": {
+      "title": "Error reports",
+      "question": "Send error reports to the developer?",
+      "details": "A report holds the type of the error and its place in the program's code (a crash included), the versions of V-Formatter, Windows and Qt, the language of the window and how the application was installed.\n\nIt does not hold paths, the names of your folders and files, the content of videos, the application log, the computer or user name.\n\nYou can change your mind at any time: Feedback at the top of the window → Send error reports.",
+      "send": "Send",
+      "dont_send": "Don't send"
     }
   },
   "launcher": {
