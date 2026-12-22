@@ -112,7 +112,7 @@ class RepoOriginWidget(QWidget):
         webbrowser.open(self._app_info.feedback_url)
 
     def feedback_menu(self) -> QMenu:
-        """The GitHub page and the switch of error reports, checked as the user decided."""
+        """The GitHub page and the switch of error reports, checked while they are on."""
         menu = QMenu(self)
         menu.setToolTipsVisible(True)
         page = menu.addAction(self._i18n.t("origin.feedback_page"))
@@ -122,9 +122,9 @@ class RepoOriginWidget(QWidget):
         reports = menu.addAction(self._i18n.t("origin.reporting"))
         reports.setToolTip(self._i18n.t("origin.reporting_tooltip"))
         reports.setCheckable(True)
-        reports.setChecked(self._reporting is not None and self._reporting.consent is True)
+        reports.setChecked(self._reporting is not None and self._reporting.enabled)
         if self._reporting is not None:
-            reports.toggled.connect(self._reporting.set_consent)
+            reports.toggled.connect(self._reporting.set_enabled)
         return menu
 
     def show_feedback_menu(self) -> None:

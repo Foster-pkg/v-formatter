@@ -1,6 +1,6 @@
-"""Error reports to GlitchTip (the Sentry protocol), only with the user's consent.
+"""Error reports to GlitchTip (the Sentry protocol), on unless the user turns them off.
 
-Free of Qt and of the database: the window asks the user (``ui.reporting``), the application
+Free of Qt and of the database: the window tells the user (``ui.reporting``), the application
 wires it up (``app.py``). What is sent and why: ``docs/ERROR_REPORTING.md``.
 """
 

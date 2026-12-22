@@ -11,8 +11,9 @@ Backed by [**FFmpeg**](https://www.ffmpeg.org/).
   (see [docs/DVR_264DV.md](docs/DVR_264DV.md)).
 - GUI built with `PySide6`.
 - Built-in user guide with examples, readable offline (see [docs/guide/](docs/guide/)).
-- Error reports to the developer, only if you agree: the type of the error and its place in
-  the code, without paths, file names or the log (see [docs/ERROR_REPORTING.md](docs/ERROR_REPORTING.md)).
+- Error reports to the developer, on by default and off with one click: the type of the error
+  and its place in the code, without paths, file names or the log (see
+  [docs/ERROR_REPORTING.md](docs/ERROR_REPORTING.md)).
 
 ## Installation & Run
 Download `vformatter-<version>.zip` from the latest release, unpack it anywhere and run
@@ -52,5 +53,5 @@ All project documentation lives in [`docs/`](docs/):
 
 ## Feedback & Bugs
 Found a bug or have a suggestion? Open an [Issue](https://github.com/Foster-pkg/v-formatter/issues)
-(**Обратная связь** at the top of the window). With error reports allowed, the developer learns
-about internal errors and crashes without it; the choice is in the same menu.
+(**Обратная связь** at the top of the window). While error reports are on (the default), the
+developer learns about internal errors and crashes without it; the switch is in the same menu.

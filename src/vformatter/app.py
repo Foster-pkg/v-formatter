@@ -1,8 +1,8 @@
 """Application start: everything happens in ``main()``, nothing on import.
 
 Order matters: settings (``.env`` of the installation) → log → unhandled errors into
-the log → error reports (if the user agreed) → temporary folder and database → Windows
-taskbar identity → Qt → window → the consent question, once.
+the log → error reports (unless the user turned them off) → temporary folder and database →
+Windows taskbar identity → Qt → window → the notice about reports, once.
 """
 
 from __future__ import annotations
@@ -100,7 +100,7 @@ def create_reporting(
 ) -> ErrorReporting | None:
     """The error reports client, if this build has a DSN and ``.env`` does not turn it off.
 
-    Nothing is sent until the user agrees (``ErrorReporting.set_consent``).
+    Reports are on until the user turns them off (``ErrorReporting.set_enabled``).
     """
     dsn = settings.reporting.dsn_value
     if not settings.reporting.enabled or dsn is None:
@@ -126,7 +126,7 @@ def create_reporting(
 
 
 def start_reporting(reporting: ErrorReporting | None) -> int | None:
-    """Errors of the log go to ``reporting``; the SDK starts if the user agreed before.
+    """Errors of the log go to ``reporting``; the SDK starts unless reports are off.
 
     The id of the loguru handler, None without reports.
     """
@@ -134,7 +134,7 @@ def start_reporting(reporting: ErrorReporting | None) -> int | None:
         logger.info("Error reports: not in this build")
         return None
 
-    # The sink decides by itself: only records with an exception, only with consent.
+    # The sink decides by itself: only records with an exception, only while reports are on.
     handler = logger.add(
         reporting.log_sink,
         level="ERROR",
@@ -145,10 +145,13 @@ def start_reporting(reporting: ErrorReporting | None) -> int | None:
         catch=True,
     )
     reporting.start()
-    logger.info(
-        "Error reports: {}",
-        {None: "not asked yet", True: "on", False: "off"}[reporting.consent],
-    )
+    if not reporting.enabled:
+        state = "off"
+    elif reporting.chosen:
+        state = "on"
+    else:
+        state = "on, the notice is not shown yet"
+    logger.info("Error reports: {}", state)
     return handler
 
 
@@ -206,7 +209,7 @@ def run_app(
     window.show()
 
     if reporting is not None and crash_log is not None:
-        # Once the window is on the screen: the consent question has a parent to stand on.
+        # Once the window is on the screen: the notice has a parent to stand on.
         QTimer.singleShot(0, lambda: settle_reporting(window, i18n, reporting, crash_log))
 
     try:

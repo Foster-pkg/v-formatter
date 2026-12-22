@@ -1,4 +1,4 @@
-"""Error reports: consent, what leaves the computer, limits, crash.log, the switch in the window.
+"""Error reports: on by default, what leaves the computer, limits, crash.log, the window.
 
 The SDK runs for real with a transport that keeps the envelopes: nothing goes to a network.
 """
@@ -20,7 +20,7 @@ os.environ.setdefault("QT_QPA_FONTDIR", r"C:\Windows\Fonts")
 
 import sentry_sdk  # noqa: E402
 from loguru import logger  # noqa: E402
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 from sentry_sdk.transport import Transport  # noqa: E402
 
 from vformatter import app as app_module  # noqa: E402
@@ -173,54 +173,78 @@ def test_scrub_event_drops_identity_and_frame_variables() -> None:
     assert scrubbed["tags"] == {"install": "zip"}
 
 
-# ------------------------------------------------------------------------------ consent
+# ------------------------------------------------------------------------ on by default
 
 
-def test_nothing_is_sent_before_consent(tmp_path: Path, transport: KeepTransport) -> None:
+def write_state(tmp_path: Path, text: str) -> None:
+    state_file = tmp_path / "db" / "reporting.json"
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(text, encoding="utf-8")
+
+
+def test_reports_are_on_until_turned_off(tmp_path: Path, transport: KeepTransport) -> None:
     reporting = make_reporting(tmp_path, transport)
 
-    assert reporting.consent is None
+    assert reporting.enabled and not reporting.chosen
+    assert reporting.start() is True
+    assert reporting.capture_exception(exc_info_of(RuntimeError("boom"))) is not None
+    assert len(transport.events) == 1
+    # Nothing is written until the user chooses: the notice is still to be shown.
+    assert not (tmp_path / "db" / "reporting.json").exists()
+
+
+def test_nothing_is_sent_when_turned_off(tmp_path: Path, transport: KeepTransport) -> None:
+    write_state(tmp_path, '{"enabled": false}')
+    reporting = make_reporting(tmp_path, transport)
+
+    assert not reporting.enabled and reporting.chosen
     assert reporting.start() is False
     assert reporting.capture_exception(exc_info_of(RuntimeError("boom"))) is None
-    assert not sentry_sdk.get_client().is_active()
+    assert not reporting.active
     assert transport.envelopes == []
 
 
-def test_consent_is_remembered_and_can_be_taken_back(
-    tmp_path: Path, transport: KeepTransport
-) -> None:
+def test_choice_is_remembered_and_can_be_changed(tmp_path: Path, transport: KeepTransport) -> None:
     reporting = make_reporting(tmp_path, transport)
-    reporting.set_consent(True)
+    reporting.start()
+    reporting.set_enabled(False)
 
     state = json.loads((tmp_path / "db" / "reporting.json").read_text(encoding="utf-8"))
-    assert state["consent"] is True
-    assert make_reporting(tmp_path, transport).consent is True
-    assert reporting.capture_exception(exc_info_of(RuntimeError("one"))) is not None
+    assert state["enabled"] is False
+    assert not make_reporting(tmp_path, transport).enabled
+    assert reporting.capture_exception(exc_info_of(RuntimeError("one"))) is None
+    # Turned off after the start: whatever reaches the SDK is dropped too.
+    sentry_sdk.capture_message("not sent")
+    assert transport.envelopes == []
 
-    reporting.set_consent(False)
-    assert reporting.capture_exception(exc_info_of(ValueError("two"))) is None
+    reporting.set_enabled(True)
+    assert make_reporting(tmp_path, transport).enabled
+    assert reporting.capture_exception(exc_info_of(ValueError("two"))) is not None
     assert len(transport.events) == 1
 
 
-def test_unwritable_state_keeps_the_answer_for_this_run(
+def test_unwritable_state_keeps_the_choice_for_this_run(
     tmp_path: Path, transport: KeepTransport
 ) -> None:
-    # A file where the folder of the state should be: the answer cannot be saved.
+    # A file where the folder of the state should be: the choice cannot be saved.
     (tmp_path / "db").write_text("", encoding="utf-8")
     reporting = make_reporting(tmp_path, transport)
+    reporting.start()
 
-    reporting.set_consent(True)
+    reporting.set_enabled(False)
 
-    assert reporting.consent is True
-    assert reporting.capture_exception(exc_info_of(RuntimeError("still sent"))) is not None
+    assert not reporting.enabled
+    assert reporting.capture_exception(exc_info_of(RuntimeError("not sent"))) is None
+    assert transport.envelopes == []
 
 
-def test_broken_state_file_means_not_asked(tmp_path: Path, transport: KeepTransport) -> None:
-    state_file = tmp_path / "db" / "reporting.json"
-    state_file.parent.mkdir()
-    state_file.write_text("{not json", encoding="utf-8")
+def test_broken_state_file_means_off(tmp_path: Path, transport: KeepTransport) -> None:
+    # It may have held a "no": sending on a guess would ignore it.
+    write_state(tmp_path, "{not json")
+    reporting = make_reporting(tmp_path, transport)
 
-    assert make_reporting(tmp_path, transport).consent is None
+    assert not reporting.enabled
+    assert reporting.start() is False
 
 
 # ------------------------------------------------------------------ what leaves the computer
@@ -237,7 +261,6 @@ def test_unhandled_error_is_sent_without_user_data(
     tmp_path: Path, transport: KeepTransport
 ) -> None:
     reporting = make_reporting(tmp_path, transport)
-    reporting.set_consent(True)
     handler = app_module.start_reporting(reporting)
     try:
         try:
@@ -262,6 +285,8 @@ def test_unhandled_error_is_sent_without_user_data(
         f"{__name__}:test_unhandled_error_is_sent_without_user_data:"
     )
     assert "server_name" not in event and "user" not in event and "breadcrumbs" not in event
+    # The command line (the argv integration of the SDK) may name the user's folders.
+    assert "sys.argv" not in event.get("extra", {})
 
     frames = value["stacktrace"]["frames"]
     assert frames[-1]["function"] == "fail_with_secret_local"
@@ -291,7 +316,7 @@ def test_each_error_once_and_at_most_a_limit_per_run(
     tmp_path: Path, transport: KeepTransport
 ) -> None:
     reporting = make_reporting(tmp_path, transport)
-    reporting.set_consent(True)
+    reporting.start()
 
     error = exc_info_of(RuntimeError("same place"))
     assert reporting.capture_exception(error) is not None
@@ -308,7 +333,6 @@ def test_offline_errors_and_plain_records_are_not_sent(
     tmp_path: Path, transport: KeepTransport
 ) -> None:
     reporting = make_reporting(tmp_path, transport)
-    reporting.set_consent(True)
     handler = app_module.start_reporting(reporting)
     try:
         logger.error("ffmpeg [error] Failed to parse header of NALU")  # no exception attached
@@ -344,8 +368,10 @@ def test_crash_log_is_sent_once_and_its_growth_later(
     crash_log.parent.mkdir()
     crash_log.write_text(FAULTHANDLER_REPORT.format(root=tmp_path / "app"), encoding="utf-8")
 
-    assert reporting.report_crash_log(crash_log) is None  # no consent yet
-    reporting.set_consent(True)
+    reporting.start()
+    reporting.set_enabled(False)
+    assert reporting.report_crash_log(crash_log) is None  # off
+    reporting.set_enabled(True)
     assert reporting.report_crash_log(crash_log) is not None
     assert reporting.report_crash_log(crash_log) is None  # nothing new
 
@@ -419,7 +445,7 @@ def test_create_reporting_needs_a_dsn_and_no_veto(tmp_path: Path) -> None:
 
     reporting = app_module.create_reporting(settings(dsn=DSN), InstallMode.development, "ru_RU")
     assert isinstance(reporting, ErrorReporting)
-    assert reporting.consent is None
+    assert reporting.enabled and not reporting.chosen
     assert reporting._release.startswith("v-formatter@")
     assert reporting._environment == "development"
     assert reporting._tags == {"install": "development", "ui.language": "ru_RU"}
@@ -460,14 +486,14 @@ def test_feedback_menu_switches_reports(
     page, _, switch = menu.actions()
     assert page.text() == i18n.t("origin.feedback_page")
     assert switch.text() == i18n.t("origin.reporting")
-    assert switch.isCheckable() and not switch.isChecked()
+    assert switch.isCheckable() and switch.isChecked()  # on by default
 
     switch.trigger()
-    assert reporting.consent is True
-    assert widget.feedback_menu().actions()[2].isChecked()
+    assert not reporting.enabled and reporting.chosen
+    assert not widget.feedback_menu().actions()[2].isChecked()
 
     switch.trigger()
-    assert reporting.consent is False
+    assert reporting.enabled
 
 
 def test_feedback_without_reports_opens_the_page(
@@ -482,37 +508,60 @@ def test_feedback_without_reports_opens_the_page(
     assert opened == [APP_INFO.feedback_url]
 
 
-@pytest.mark.parametrize("answer", [True, False])
-def test_settle_reporting_asks_once(
+@pytest.mark.parametrize(
+    ("button", "expected"),
+    [(None, True), ("reporting.notice.ok", True), ("reporting.notice.dont_send", False)],
+)
+def test_reporting_notice_keeps_reports_unless_turned_off(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch, button: str | None, expected: bool
+) -> None:
+    i18n = I18n(Lang.ru_RU, PACKAGE_DIR / "locales")
+
+    def exec_(box: QMessageBox) -> int:
+        # Enter and Escape both keep reports on: a notice, not a question.
+        assert box.defaultButton() is box.escapeButton()
+        assert box.defaultButton().text() == i18n.t("reporting.notice.ok")
+        if button is not None:  # None: the box is closed
+            next(b for b in box.buttons() if b.text() == i18n.t(button)).click()
+        return 0
+
+    monkeypatch.setattr(QMessageBox, "exec", exec_)
+    assert ui_reporting.show_reporting_notice(None, i18n) is expected
+
+
+@pytest.mark.parametrize("keep", [True, False])
+def test_settle_reporting_tells_once_before_the_crash_report(
     qapp: QApplication,
     tmp_path: Path,
     transport: KeepTransport,
     monkeypatch: pytest.MonkeyPatch,
-    answer: bool,
+    keep: bool,
 ) -> None:
-    asked: list[bool] = []
+    shown: list[bool] = []
     monkeypatch.setattr(
-        ui_reporting, "ask_consent", lambda parent, i18n: asked.append(answer) or answer
+        ui_reporting, "show_reporting_notice", lambda parent, i18n: shown.append(keep) or keep
     )
     crash_log = tmp_path / "crash.log"
     crash_log.write_text("Fatal Python error: Aborted\n", encoding="utf-8")
     reporting = make_reporting(tmp_path, transport)
+    reporting.start()  # as at the start of the application: on by default
     i18n = I18n(Lang.ru_RU, PACKAGE_DIR / "locales")
 
     ui_reporting.settle_reporting(None, i18n, reporting, crash_log)
     ui_reporting.settle_reporting(None, i18n, reporting, crash_log)
 
-    assert asked == [answer]
-    assert reporting.consent is answer
-    assert len(transport.events) == (1 if answer else 0)
+    assert shown == [keep]
+    assert reporting.enabled is keep and reporting.chosen
+    # Turned off in the notice: the crash of the previous run is not sent either.
+    assert len(transport.events) == (1 if keep else 0)
 
 
 def test_report_texts_in_both_catalogs() -> None:
     for catalog in ("ru_RU.json", "en_US.json"):
         data = json.loads((PACKAGE_DIR / "locales" / catalog).read_text(encoding="utf-8"))
         assert {"feedback_page", "reporting", "reporting_tooltip"} <= data["origin"].keys()
-        consent = data["reporting"]["consent"]
-        assert consent.keys() == {"title", "question", "details", "send", "dont_send"}, catalog
+        notice = data["reporting"]["notice"]
+        assert notice.keys() == {"title", "text", "details", "ok", "dont_send"}, catalog
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows paths")

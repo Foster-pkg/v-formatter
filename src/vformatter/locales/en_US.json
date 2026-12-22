@@ -23,11 +23,11 @@
     }
   },
   "reporting": {
-    "consent": {
+    "notice": {
       "title": "Error reports",
-      "question": "Send error reports to the developer?",
-      "details": "A report holds the type of the error and its place in the program's code (a crash included), the versions of V-Formatter, Windows and Qt, the language of the window and how the application was installed.\n\nIt does not hold paths, the names of your folders and files, the content of videos, the application log, the computer or user name.\n\nYou can change your mind at any time: Feedback at the top of the window → Send error reports.",
-      "send": "Send",
+      "text": "V-Formatter sends error reports to the developer by itself, so that errors get fixed sooner.",
+      "details": "A report holds the type of the error and its place in the program's code (a crash included), the versions of V-Formatter, Windows and Qt, the language of the window and how the application was installed.\n\nIt does not hold paths, the names of your folders and files, the content of videos, the application log, the computer or user name.\n\nYou can turn sending off here or at any time later: Feedback at the top of the window → Send error reports.",
+      "ok": "Got it",
       "dont_send": "Don't send"
     }
   },

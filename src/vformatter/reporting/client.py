@@ -1,7 +1,9 @@
-"""Errors of the application to GlitchTip, only if the user agreed.
+"""Errors of the application to GlitchTip, unless the user turned them off.
 
-GlitchTip takes the Sentry protocol, so the client is ``sentry-sdk``; it starts only once
-the user agreed (``set_consent``), and nothing captures on its own:
+GlitchTip takes the Sentry protocol, so the client is ``sentry-sdk``. Reports are on until
+the user turns them off (``set_enabled``): the window tells about them once at the first start
+and keeps a switch in the feedback menu. The SDK starts only while they are on, and nothing
+captures on its own:
 
 - **errors** — a loguru sink (``log_sink``): a record of ERROR or above with an exception
   attached becomes an event. That covers the hooks of ``core.errors`` (unhandled exceptions
@@ -107,26 +109,31 @@ class ErrorReporting:
         self._sent = 0
 
     @property
-    def consent(self) -> bool | None:
-        """The user's answer; None until asked."""
-        return self._state.consent
+    def enabled(self) -> bool:
+        """On unless the user turned reports off."""
+        return self._state.enabled is not False
+
+    @property
+    def chosen(self) -> bool:
+        """The user has seen the notice or used the switch; until then the window tells once."""
+        return self._state.enabled is not None
 
     @property
     def active(self) -> bool:
-        return self._started and self._state.consent is True
+        return self._started and self.enabled
 
-    def set_consent(self, consent: bool) -> None:
-        """Remember the answer; a yes starts the client, a no stops sending at once."""
+    def set_enabled(self, enabled: bool) -> None:
+        """Remember the choice; on starts the client, off stops sending at once."""
         with self._lock:
-            self._state.consent = consent
+            self._state.enabled = enabled
             self._save_state()
-        logger.info("Error reports: {}", "on" if consent else "off")
-        if consent:
+        logger.info("Error reports: {}", "on" if enabled else "off")
+        if enabled:
             self.start()
 
     def start(self) -> bool:
-        """Start the SDK if the user agreed; only once. Sends nothing by itself."""
-        if self._state.consent is not True:
+        """Start the SDK unless reports are off; only once. Sends nothing by itself."""
+        if not self.enabled:
             return False
         with self._lock:
             if not self._started:
@@ -135,7 +142,7 @@ class ErrorReporting:
         return True
 
     def _init_sdk(self) -> None:
-        # Imported here: no consent, no SDK in the process.
+        # Imported here: reports off, no SDK in the process.
         import sentry_sdk
         from sentry_sdk.integrations.atexit import AtexitIntegration
         from sentry_sdk.integrations.dedupe import DedupeIntegration
@@ -189,7 +196,7 @@ class ErrorReporting:
             logger.warning("Cannot save {}: {}", self._state_file.name, e)
 
     def _before_send(self, event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
-        if self._state.consent is not True:
+        if not self.enabled:
             return None
         return scrub_event(event, self._scrubber)
 

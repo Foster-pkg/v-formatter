@@ -30,8 +30,8 @@ src/vformatter/   — весь код приложения одним пакет
                      i18n, guide.py — окно руководства
   updates/         — ReleaseUpdater (релизный ZIP), DevelopmentUpdater (клон: только
                      показывает релизы), mode.py — устройство установки и контракт запуска
-  reporting/       — отчёты об ошибках в GlitchTip (sentry-sdk) с согласия пользователя:
-                     без Qt и БД; ответ — db/reporting.json (ERROR_REPORTING.md)
+  reporting/       — отчёты об ошибках в GlitchTip (sentry-sdk), включены по умолчанию:
+                     без Qt и БД; выбор — db/reporting.json (ERROR_REPORTING.md)
   locales/         — JSON-локали (ru_RU — полный, en_US — заготовка)
   media/icons/     — иконки
 tests/             — pytest (см. «Как запускать и проверять»)
@@ -70,7 +70,10 @@ db/, logs/, .env   — данные, логи и настройки запуск
   GitHub — для прогона окна собирай `MainWindow` с временным `Registry` и заглушкой апдейтера
   (`QT_QPA_PLATFORM=offscreen`, `QT_QPA_FONTDIR=C:\Windows\Fonts`), как `tests/test_startup.py`.
   Отчёты об ошибках в тестах — через транспорт-заглушку sentry-sdk (`tests/test_reporting.py`),
-  не через настоящий DSN: `ErrorReporting.set_consent(True)` с ним отправляет события.
+  не через настоящий DSN: отправка включена по умолчанию, и `ErrorReporting.start()` с ним
+  отправляет события. То же при запуске клона или папки версии с DSN в `.env` или в
+  окружении сборки (`VFORMATTER_REPORTING_DSN`): события уходят в проект — не собирать с
+  DSN без нужды.
 
 ## Как запускать и проверять
 
