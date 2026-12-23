@@ -3,9 +3,10 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QPushButton, QWidget
 
 from vformatter.core.models import AppInfoModel
+from vformatter.reporting import ErrorReporting
 from vformatter.ui.guide import GuideDialog, find_guide
 from vformatter.ui.i18n import I18n
 
@@ -23,7 +24,11 @@ LINK_BUTTON_STYLE = """
 
 
 class RepoOriginWidget(QWidget):
-    """Links at the top of the window: the guide, the repository, feedback."""
+    """Links at the top of the window: the guide, the repository, feedback.
+
+    With error reports in the build, feedback is a menu: the GitHub page and the switch of
+    the reports.
+    """
 
     def __init__(
         self,
@@ -32,14 +37,17 @@ class RepoOriginWidget(QWidget):
         origin_icon_path: str | Path | None = None,
         parent: QWidget | None = None,
         guide_index: Path | None = None,
+        reporting: ErrorReporting | None = None,
     ) -> None:
         super().__init__(parent)
         self._app_info = app_info
         self._i18n = i18n
         self._origin_icon_path = origin_icon_path
         self._guide_index = guide_index if guide_index is not None else find_guide(i18n.lang)
+        self._reporting = reporting
         self.guide_btn: QPushButton | None = None
         self.guide_dialog: GuideDialog | None = None
+        self.feedback_btn: QPushButton | None = None
 
         self._init_ui()
 
@@ -70,9 +78,12 @@ class RepoOriginWidget(QWidget):
             buttons.append(btn_github)
 
         if self._app_info.feedback_url:
-            btn_feedback = self._link_button("origin.feedback", "origin.feedback_tooltip")
-            btn_feedback.clicked.connect(lambda: webbrowser.open(self._app_info.feedback_url))
-            buttons.append(btn_feedback)
+            self.feedback_btn = self._link_button("origin.feedback", "origin.feedback_tooltip")
+            if self._reporting is None:
+                self.feedback_btn.clicked.connect(self.open_feedback_page)
+            else:
+                self.feedback_btn.clicked.connect(self.show_feedback_menu)
+            buttons.append(self.feedback_btn)
 
         for position, button in enumerate(buttons):
             if position:
@@ -97,6 +108,32 @@ class RepoOriginWidget(QWidget):
         separator.setAlignment(Qt.AlignCenter)
         return separator
 
+    def open_feedback_page(self) -> None:
+        webbrowser.open(self._app_info.feedback_url)
+
+    def feedback_menu(self) -> QMenu:
+        """The GitHub page and the switch of error reports, checked while they are on."""
+        menu = QMenu(self)
+        menu.setToolTipsVisible(True)
+        page = menu.addAction(self._i18n.t("origin.feedback_page"))
+        page.triggered.connect(self.open_feedback_page)
+        menu.addSeparator()
+
+        reports = menu.addAction(self._i18n.t("origin.reporting"))
+        reports.setToolTip(self._i18n.t("origin.reporting_tooltip"))
+        reports.setCheckable(True)
+        reports.setChecked(self._reporting is not None and self._reporting.enabled)
+        if self._reporting is not None:
+            reports.toggled.connect(self._reporting.set_enabled)
+        return menu
+
+    def show_feedback_menu(self) -> None:
+        """Under the feedback button, like a drop-down."""
+        menu = self.feedback_menu()
+        anchor = self.feedback_btn or self
+        menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
+        menu.deleteLater()
+
     def open_guide(self) -> None:
         """One guide window: a second click brings it to the front."""
         if self.guide_dialog is None:
@@ -113,5 +150,8 @@ class RepoOriginManager:
         i18n: I18n,
         origin_icon_path: str | Path | None = None,
         parent: QWidget | None = None,
+        reporting: ErrorReporting | None = None,
     ) -> None:
-        self.widget = RepoOriginWidget(app_info, i18n, origin_icon_path, parent)
+        self.widget = RepoOriginWidget(
+            app_info, i18n, origin_icon_path, parent, reporting=reporting
+        )

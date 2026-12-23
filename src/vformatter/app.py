@@ -1,15 +1,21 @@
 """Application start: everything happens in ``main()``, nothing on import.
 
 Order matters: settings (``.env`` of the installation) → log → unhandled errors into
-the log → temporary folder and database → Windows taskbar identity → Qt → window.
+the log → error reports (unless the user turned them off) → temporary folder and database →
+Windows taskbar identity → Qt → window → the notice about reports, once.
 """
 
 from __future__ import annotations
 
+import os
+import platform
 import sys
 from pathlib import Path
 
+import requests
 from loguru import logger
+from PySide6 import __version__ as PYSIDE_VERSION
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
 from vformatter.core.concatenator import VideoConcatenator
@@ -20,11 +26,18 @@ from vformatter.core.models import UNKNOWN_VERSION, ArgsModel
 from vformatter.core.run_temp import RunTempDir, remove_stale_run_dirs
 from vformatter.core.settings import APP_DIR, APP_NAME, INSTALL_ROOT, Settings, load_settings
 from vformatter.core.utils import parse_args, startup
+from vformatter.reporting import ErrorReporting
 from vformatter.ui.error_dialog import install_error_dialog
 from vformatter.ui.i18n import I18n, get_windows_ui_language
 from vformatter.ui.main_window import MainWindow
 from vformatter.ui.qt_messages import install_qt_message_handler
-from vformatter.updates.mode import InstallMode, detect_install_mode, read_package_version
+from vformatter.ui.reporting import settle_reporting
+from vformatter.updates.mode import (
+    DISTRIBUTION_NAME,
+    InstallMode,
+    detect_install_mode,
+    read_package_version,
+)
 from vformatter.updates.release_updater import DevelopmentUpdater, ReleaseUpdater
 from vformatter.workers.prepare_update_worker import UpdaterProtocol
 
@@ -33,6 +46,10 @@ from vformatter.workers.prepare_update_worker import UpdaterProtocol
 APP_USER_MODEL_ID = "Foster-pkg.VFormatter"
 ORGANIZATION_NAME = "Foster-pkg"
 CRASH_LOG_NAME = "crash.log"
+# Where the MSI installs (packaging/msi/vformatter.wxs), under %LOCALAPPDATA%.
+MSI_INSTALL_DIR = Path("Programs") / "V-Formatter"
+# Errors of an offline computer, not of the application (update checks, downloads).
+OFFLINE_ERRORS = (requests.ConnectionError, requests.Timeout)
 
 
 def set_windows_app_id(app_id: str = APP_USER_MODEL_ID) -> None:
@@ -66,7 +83,87 @@ def create_updater(settings: Settings, install_mode: InstallMode) -> UpdaterProt
     )
 
 
-def run_app(settings: Settings, args: ArgsModel, registry: Registry, tmp_dir: Path) -> int:
+def install_kind(install_mode: InstallMode, install_root: Path = INSTALL_ROOT) -> str:
+    """``msi``, ``zip`` or ``development``: update problems differ between them."""
+    if install_mode is InstallMode.development:
+        return "development"
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data and os.path.normcase(install_root) == os.path.normcase(
+        Path(local_app_data) / MSI_INSTALL_DIR
+    ):
+        return "msi"
+    return "zip"
+
+
+def create_reporting(
+    settings: Settings, install_mode: InstallMode, language: str
+) -> ErrorReporting | None:
+    """The error reports client, if this build has a DSN and ``.env`` does not turn it off.
+
+    Reports are on until the user turns them off (``ErrorReporting.set_enabled``).
+    """
+    dsn = settings.reporting.dsn_value
+    if not settings.reporting.enabled or dsn is None:
+        return None
+
+    version = (read_package_version() or UNKNOWN_VERSION).removeprefix("v")
+    return ErrorReporting(
+        dsn,
+        release=f"{DISTRIBUTION_NAME}@{version}",
+        environment="production" if install_mode is InstallMode.packaged else "development",
+        state_file=settings.reporting.state_file,
+        # The version folder, the data of the installation, temporary files: their paths name
+        # the user; in events they read <app>\src\..., the rest of a path is <path>.
+        roots={"<app>": APP_DIR, "<data>": INSTALL_ROOT, "<temp>": settings.tmp_root},
+        tags={"install": install_kind(install_mode), "ui.language": language},
+        contexts={
+            "os": {"name": platform.system(), "version": platform.version()},
+            "qt": {"pyside6": PYSIDE_VERSION},
+        },
+        ca_certs=settings.reporting.ca_certs,
+        ignore_errors=OFFLINE_ERRORS,
+    )
+
+
+def start_reporting(reporting: ErrorReporting | None) -> int | None:
+    """Errors of the log go to ``reporting``; the SDK starts unless reports are off.
+
+    The id of the loguru handler, None without reports.
+    """
+    if reporting is None:
+        logger.info("Error reports: not in this build")
+        return None
+
+    # The sink decides by itself: only records with an exception, only while reports are on.
+    handler = logger.add(
+        reporting.log_sink,
+        level="ERROR",
+        format="{message}",
+        filter=lambda record: record["exception"] is not None,
+        backtrace=False,
+        diagnose=False,
+        catch=True,
+    )
+    reporting.start()
+    if not reporting.enabled:
+        state = "off"
+    elif reporting.chosen:
+        state = "on"
+    else:
+        state = "on, the notice is not shown yet"
+    logger.info("Error reports: {}", state)
+    return handler
+
+
+def run_app(
+    settings: Settings,
+    args: ArgsModel,
+    registry: Registry,
+    tmp_dir: Path,
+    install_mode: InstallMode,
+    reporting: ErrorReporting | None = None,
+    crash_log: Path | None = None,
+) -> int:
     meta_processor = VideoMetaProcessor(
         settings.ffprobe,
         getattr(
@@ -81,7 +178,6 @@ def run_app(settings: Settings, args: ArgsModel, registry: Registry, tmp_dir: Pa
         settings.default_encoding,
         settings.ignore,
     )
-    install_mode = detect_install_mode(APP_DIR)
     logger.info("Install mode: {} ({}, data in {})", install_mode, APP_DIR, INSTALL_ROOT)
 
     updater = create_updater(settings, install_mode)
@@ -107,9 +203,14 @@ def run_app(settings: Settings, args: ArgsModel, registry: Registry, tmp_dir: Pa
         meta_processor,
         registry,
         log_level="DEBUG" if args.verbose else "INFO",
+        reporting=reporting,
     )
     install_error_dialog(window, i18n, settings.logging.file_path)
     window.show()
+
+    if reporting is not None and crash_log is not None:
+        # Once the window is on the screen: the notice has a parent to stand on.
+        QTimer.singleShot(0, lambda: settle_reporting(window, i18n, reporting, crash_log))
 
     try:
         updater.confirm_startup()
@@ -135,7 +236,14 @@ def main(argv: list[str] | None = None) -> int:
         verbose=args.verbose,
         log_file=settings.logging.file_path,
     )
-    install_error_logging(settings.logging.file_path.parent / CRASH_LOG_NAME)
+    crash_log = settings.logging.file_path.parent / CRASH_LOG_NAME
+    install_error_logging(crash_log)
+
+    install_mode = detect_install_mode(APP_DIR)
+    reporting = create_reporting(
+        settings, install_mode, get_windows_ui_language(settings.i18n.default_locale)
+    )
+    start_reporting(reporting)
 
     # Another running copy keeps its own directory; ones of crashed runs are removed.
     run_temp = RunTempDir(settings.tmp_root)
@@ -153,7 +261,9 @@ def main(argv: list[str] | None = None) -> int:
     exit_code = 1
     try:
         registry.init()
-        exit_code = run_app(settings, args, registry, run_temp.path)
+        exit_code = run_app(
+            settings, args, registry, run_temp.path, install_mode, reporting, crash_log
+        )
     except Exception as e:
         logger.exception("Application failed: {}", e)
     finally:

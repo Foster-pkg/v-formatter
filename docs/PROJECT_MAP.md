@@ -5,7 +5,8 @@
 > прежнего репозитория (раздел «Состояние веток»), в этом их нет.
 > Правила работы агентов — [AGENTS.md](AGENTS.md), эксплуатация — [OPERATIONS.md](OPERATIONS.md),
 > текущий план — [ROADMAP.md](ROADMAP.md), формат записей DVR — [DVR_264DV.md](DVR_264DV.md),
-> замеры — [PERF_REPORT.md](PERF_REPORT.md), локализация — [I18N.md](I18N.md).
+> замеры — [PERF_REPORT.md](PERF_REPORT.md), локализация — [I18N.md](I18N.md), отчёты об
+> ошибках — [ERROR_REPORTING.md](ERROR_REPORTING.md).
 
 ## Назначение
 
@@ -84,8 +85,9 @@ src/
     workers/            бизнес-воркеры скана/склейки, FFProcess, DvrConcatProcess
     ui/                 MainWindow и виджеты-менеджеры, i18n, сообщения Qt → лог, окно ошибки
     updates/            ReleaseUpdater (packaged), DevelopmentUpdater, GitHub API, режим
+    reporting/          отчёты об ошибках в GlitchTip (sentry-sdk), включены по умолчанию: без Qt и БД
     locales/ media/icons/  строки UI, иконки (ресурсы пакета)
-tests/                  pytest, 217 тестов (см. «Тесты, линтеры, CI»)
+tests/                  pytest, 264 теста (см. «Тесты, линтеры, CI»)
 perf/benchmarks.py      бенчмарки (отчёт — docs/PERF_REPORT.md)
 docs/                   документация (по-русски); docs/releases/<тег>.md — текст релиза
                         на GitHub (по-английски, для пользователей); docs/guide/<язык>/ —
@@ -117,14 +119,18 @@ db/  logs/  .env        данные пользователя (в .gitignore); �
 1. `parse_args(argv)`, `load_settings()` — `.env` корня установки, каталоги логов и БД;
 2. `startup()` — loguru (`<корень установки>/logs/VFormatter.log`, 10 МБ / 30 дней / gz);
    `install_error_logging()` — `sys.excepthook`/`threading.excepthook` в лог, `faulthandler` в
-   `logs/crash.log`;
+   `logs/crash.log`; `create_reporting()` + `start_reporting()` — если в сборке есть DSN
+   (`build.env`) и `.env` не запрещает: sink loguru для отчётов, SDK — если пользователь не
+   выключил отчёты (`db/reporting.json`; нет файла — включены);
 3. `RunTempDir(settings.tmp_root)` — свой `run-<pid>-<hex>\` с открытым `.lock`; каталоги
    упавших запусков удаляются (`core/run_temp.py`);
 4. `Registry(db/local.db, …)`, затем `run_app()`: `VideoMetaProcessor`, `VideoConcatenator`,
    `detect_install_mode()` (маркер → `ReleaseUpdater` с версией из маркера, иначе
    `DevelopmentUpdater` с версией пакета — показывает релизы, не ставит их),
    AppUserModelID, обработчик сообщений Qt, `QApplication` с именем приложения, `MainWindow`,
-   окно необработанных ошибок, `updater.confirm_startup()`, `app.exec()`;
+   окно необработанных ошибок, после показа окна — вопрос об отчётах (один раз) и отчёт о
+   падении прошлого запуска из `crash.log` (`settle_reporting`), `updater.confirm_startup()`,
+   `app.exec()`;
 5. в `finally`: `registry.close()`, удаление своего временного каталога; возвращает код выхода.
 
 `MainWindow.__on_startup`: метаданные UI и кэш форматов — синхронно в GUI-потоке; в
@@ -191,6 +197,14 @@ binaries: ffprobe.exe / ffmpeg.exe
 | `logs.py`, `helpers.py`, `mixins.py` | loguru-sink'и (`diagnose=False`: значения переменных в traceback выдали бы токен, камень 53); `MetadataHelper` (load/save настроек); `ReprMixin`. |
 | `errors.py` | `install_error_logging`: необработанные исключения (`sys.excepthook`, `threading.excepthook`) в лог, `faulthandler` в `crash.log`; `add_error_reporter` (окно ошибки). |
 
+### src/vformatter/reporting
+Отчёты об ошибках в GlitchTip (протокол Sentry), подробно — [ERROR_REPORTING.md](ERROR_REPORTING.md).
+| Файл | Роль |
+|---|---|
+| `client.py` | `ErrorReporting`: выбор пользователя (`enabled` — включено, пока не выключили; `chosen` — уведомление показано или галочку трогали; `set_enabled`), `start` (SDK — только пока включено, без своих интеграций-хуков и breadcrumbs, `attach_stacktrace=False`), `log_sink` (запись ERROR+ с исключением → событие; текст записи не уходит, только место), `capture_exception` (каждый вид раз за запуск, ≤ 20, без ошибок сети), `report_crash_log` (новая часть `crash.log`). |
+| `scrub.py` | `PathScrubber`: папки приложения → `<app>`/`<data>`/`<temp>`, другие абсолютные пути → `<path>`; `scrub_event` — `before_send`: без `server_name`, `user`, `request`, breadcrumbs, переменных кадров. |
+| `state.py` | `ReportingState` в `db/reporting.json`: `enabled` (`null` — не выбирал, отправка включена; нечитаемый файл — выключена) и сколько байт `crash.log` уже отправлено; запись через временный файл. |
+
 ### src/vformatter/processes
 `ManagedProcess`: состояния `ProcessState` (стоп: CREATED → CANCELED, STARTING/RUNNING →
 KILLED); `_execute()` ждёт выход процесса (`ProcessRunner.wait_for_exit`), каждые 50 мс
@@ -225,7 +239,8 @@ GUI-потоке через сигнал), `TaskScheduler`.
 `QTextBrowser` с Markdown страниц, переходы между ними, без сети), `i18n.py`,
 `qt_messages.py` (сообщения Qt → loguru с префиксом `[Qt]`), `error_dialog.py`
 (`ErrorDialog`: необработанная ошибка любого потока — окно «Внутренняя ошибка» в GUI-потоке,
-по одному за раз).
+по одному за раз), `reporting.py` (уведомление об отчётах при первом запуске, `settle_reporting`). В сборке с
+отчётами «Обратная связь» — меню: страница GitHub и галочка «Отправлять отчёты об ошибках».
 
 ### src/vformatter/updates
 | Файл | Режим | Суть |
@@ -239,6 +254,8 @@ GUI-потоке через сигнал), `TaskScheduler`.
 | Путь | Что | В git |
 |---|---|---|
 | `db/local.db` (+wal/shm) | метаданные видео, настройки UI, кэш форматов | нет |
+| `db/reporting.json` | включены ли отчёты об ошибках (выбор пользователя), сколько `crash.log` отправлено | нет |
+| `src/vformatter/build.env`, `reporting-ca.pem` | в папке версии релизной сборки: DSN GlitchTip из секрета CI и CA его сертификата | нет (.gitignore) |
 | `logs/VFormatter.log*` | лог loguru (строки ffmpeg/ffprobe с их уровнем) | нет |
 | `logs/crash.log` | трассировки падений Python/Qt (`faulthandler`); обычно пустой | нет |
 | `%TEMP%\VFormatter\run-<pid>-<hex>\` | `list.txt`, временные потоки 264DV; у каждой запущенной копии свой, удаляется на выходе | — |
@@ -252,7 +269,8 @@ GUI-потоке через сигнал), `TaskScheduler`.
 
 `pyproject.toml` (hatchling + hatch-vcs) и `uv.lock`: PySide6-Essentials 6.11.1 (QtCore, QtGui,
 QtWidgets — других модулей Qt код не использует), pydantic 2.13, pydantic-settings 2.14,
-loguru 0.7.3, requests 2.34, humanize 4.15, packaging 26.2, python-dotenv 1.2.2; dev —
+loguru 0.7.3, requests 2.34, humanize 4.15, packaging 26.2, python-dotenv 1.2.2,
+sentry-sdk 3.1 (отчёты об ошибках; +1,6 МБ к ZIP); dev —
 pytest, pre-commit. Python 3.14 (`.python-version`, `requires-python`); ZIP несёт ровно
 `uv.lock` без dev-группы на embeddable Python 3.14.11 (сборки для Windows у 3.14 выходят до
 октября 2027); PySide6 в нём урезан до QtCore, QtGui, QtWidgets и плагинов окна
@@ -261,7 +279,7 @@ FFmpeg/ffprobe 8.0 full build (есть libx264/libx265 — используют
 
 ## Тесты, линтеры, CI
 
-- **Тесты:** `tests/` (pytest, 217 шт.): скан (`test_scan.py`), склейка с копированием
+- **Тесты:** `tests/` (pytest, 264 шт.): скан (`test_scan.py`), склейка с копированием
   звука и экранированием путей, 264DV (e2e кодирует видео ffmpeg из `binaries/` и
   пропускается без LFS-бинарника), сырые форматы и порядок склейки, фильтр времени, стоп,
   временные каталоги и место, уровни логов и лог-панель, обновления (ReleaseUpdater,
@@ -269,7 +287,9 @@ FFmpeg/ffprobe 8.0 full build (есть libx264/libx265 — используют
   запускается в поддельной папке версии с Python теста), старт окна (offscreen), сборка ZIP,
   MSI (версия, стадия, `UpgradeCode`, что ставит и что удаляет `.wxs`; сам WiX в тестах не
   запускается), руководство (ссылки страниц, поиск, окно и кнопка, копия в сборке), версия
-  wheel и sdist, точка входа и перехват ошибок, горячие пути скана. Запуск — `uv run pytest` (AGENTS.md).
+  wheel и sdist, точка входа и перехват ошибок, горячие пути скана, отчёты об ошибках
+  (`test_reporting.py`: настоящий sentry-sdk с транспортом-заглушкой — включено по умолчанию и выключение, уведомление, очистка путей,
+  лимиты, `crash.log`, меню; `build.env` — в `test_build_app_zip.py`). Запуск — `uv run pytest` (AGENTS.md).
 - **pre-commit:** black `-l 100`, isort `--profile black`, whitespace/EOF/yaml/large-files;
   окружения хуков — на Python 3.14 (`default_language_version`), git-хук — из `.venv`.
 - **CI** (`.github/workflows/ci.yml`, windows-latest): lint и test (`uv sync --locked`, `uv run

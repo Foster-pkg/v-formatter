@@ -20,6 +20,7 @@ from vformatter.core.meta import VideoMetaProcessor
 from vformatter.core.models import AppInfoModel, VideoFormat
 from vformatter.core.utils import get_supported_formats
 from vformatter.processes import ProcessResult, ProcessState
+from vformatter.reporting import ErrorReporting
 from vformatter.threads.executor import (
     MANAGED_PROCESS_FINISHED_EVENT_TYPE,
     ProcessFinishedEvent,
@@ -68,6 +69,7 @@ class MainWindow(QMainWindow):
         meta_processor: VideoMetaProcessor,
         registry: Registry,
         log_level: str = "INFO",
+        reporting: ErrorReporting | None = None,
     ) -> None:
         super().__init__(parent=None)
 
@@ -146,7 +148,9 @@ class MainWindow(QMainWindow):
             self.i18n.t("update_do"),
             self.i18n.t("app_all_versions"),
         )
-        self.repo_origin_manager = RepoOriginManager(self._app_info, i18n, origin_icon_path)
+        self.repo_origin_manager = RepoOriginManager(
+            self._app_info, i18n, origin_icon_path, reporting=reporting
+        )
 
         # Tasks
         self.task_scheduler = TaskScheduler()

@@ -27,6 +27,8 @@ dependencies = [
     "humanize==4.15.*",
     "packaging==26.2",
     "python-dotenv==1.2.2",
+    # Error reports to GlitchTip (vformatter.reporting); urllib3 and certifi come with requests.
+    "sentry-sdk==3.1.*",
 ]
 
 [dependency-groups]
@@ -53,6 +55,9 @@ source = "vcs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vformatter"]
+# Written into a version folder by the release build (error reports): never in a wheel, even
+# if one lies in the checkout.
+exclude = ["src/vformatter/build.env", "src/vformatter/*.pem"]
 
 # The user guide (docs/guide) goes into the package: the window shows it offline
 # (vformatter.ui.guide). A clone reads docs/guide itself.

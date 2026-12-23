@@ -40,6 +40,10 @@ else:
 
 APP_DATA_PATH = LOCAL_DATA_PATH / APP_NAME
 
+# Settings of the build, read before .env of the installation (which wins): the release build
+# (scripts/build_app_zip.py) writes the GlitchTip DSN here. Never in git.
+BUILD_ENV_FILE = PACKAGE_DIR / "build.env"
+
 GITHUB_BASE_URL = "https://github.com"
 
 
@@ -105,6 +109,41 @@ class UpdatesSettings(BaseModel):
         return self.github_token.get_secret_value() if self.github_token else None
 
 
+class ReportingSettings(BaseModel):
+    """Error reports to GlitchTip (vformatter.reporting, docs/ERROR_REPORTING.md)."""
+
+    # DSN of the GlitchTip project: its key only sends events into that project. The release
+    # build writes it into build.env of the package (BUILD_ENV_FILE); none — no reports.
+    dsn: SecretStr | None = None
+
+    # false: never ask and never send, whatever the user answered.
+    enabled: bool = True
+
+    # CA bundle for the GlitchTip certificate when no public CA issued it (the SDK checks
+    # it against certifi, not the Windows store). Relative: to the package folder, where
+    # the build puts it.
+    ca_certs: Path | None = None
+
+    # The user's answer and how much of crash.log was reported.
+    state_file: Path = DB_DIR / "reporting.json"
+
+    @field_validator("dsn", mode="before")
+    @classmethod
+    def empty_dsn_is_none(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
+
+    @field_validator("ca_certs")
+    @classmethod
+    def ca_certs_in_package(cls, v: Path | None) -> Path | None:
+        if v is None or v.is_absolute():
+            return v
+        return PACKAGE_DIR / v
+
+    @property
+    def dsn_value(self) -> str | None:
+        return self.dsn.get_secret_value() if self.dsn else None
+
+
 class OriginSettings(BaseModel):
     @computed_field
     @cached_property
@@ -139,7 +178,8 @@ class MediaSettings(BaseModel):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="app.",
-        env_file=(f"{INSTALL_ROOT / '.env'}",),
+        # Later files win: .env of the installation over build.env of the version.
+        env_file=(f"{BUILD_ENV_FILE}", f"{INSTALL_ROOT / '.env'}"),
         case_sensitive=False,
         arbitrary_types_allowed=True,
         env_nested_delimiter="__",
@@ -164,6 +204,7 @@ class Settings(BaseSettings):
     i18n: I18nSettings = Field(default_factory=I18nSettings)
     db: DBSettings = Field(default_factory=DBSettings)
     updates: UpdatesSettings = Field(default_factory=UpdatesSettings)
+    reporting: ReportingSettings = Field(default_factory=ReportingSettings)
     origin: OriginSettings = Field(default_factory=OriginSettings)
     media: MediaSettings = Field(default_factory=MediaSettings)
 
